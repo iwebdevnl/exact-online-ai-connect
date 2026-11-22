@@ -30,7 +30,7 @@ Bankentry 26200012:
 
 ## Methoden om Afletterstatus te Bepalen
 
-### Methode 1: Receivables/Payables Endpoint (AANBEVOLEN)
+### Methode 1: de open-postenlijst (AANBEVOLEN)
 
 Meest betrouwbaar en eenvoudigst. Geen interpretatie van OffsetID nodig.
 
@@ -38,20 +38,21 @@ Meest betrouwbaar en eenvoudigst. Geen interpretatie van OffsetID nodig.
 
 ```json
 {
-  "service": "Cashflow",
-  "entity": "Receivables",
+  "service": "Read",
+  "entity": "ReceivablesList",
+  "division": 123456,
   "filters": {"InvoiceNumber": "{factuurnummer}"},
-  "select": "ID,AccountName,InvoiceNumber,AmountDC,Description"
+  "select": "Id,AccountName,InvoiceNumber,Amount,Description,EntryNumber"
 }
 ```
 
-| AmountDC | Status |
+| Uitkomst | Status |
 |----------|--------|
-| `= 0` | Volledig afgeletterd |
-| `> 0` | Openstaand (niet of deels betaald) |
-| `< 0` | Onafgeletterd tegoed (betaling ontvangen maar niet gematcht) |
+| Geen rij | Volledig afgeletterd |
+| `Amount > 0` | Openstaand (niet of deels betaald) |
+| Rij met `InvoiceNumber = 0`, `Amount < 0` | Ongekoppeld geld van de relatie |
 
-Voor crediteuren: gebruik `Cashflow/Payments` (niet `Payables`).
+Voor crediteuren: `Read/PayablesList`.
 
 ### Methode 2: OffsetID op Factuurzijde
 
@@ -63,10 +64,11 @@ Controleer de debiteurenregel op het **verkoopdagboek**, NIET op het bankdagboek
 {
   "service": "Financialtransaction",
   "entity": "TransactionLines",
+  "division": 123456,
   "filters": {
     "JournalCode": "{verkoopdagboek}",
     "GLAccountCode": "{debiteurenCode}",
-    "EntryNumber": "{factuurnummer}"
+    "EntryNumber": "{boekstuknummer}"
   },
   "select": "ID,EntryNumber,AmountDC,OffsetID,AccountName"
 }
@@ -152,14 +154,14 @@ Bankentry:
   [Kruisposten]  (ID=BBB, OffsetID=AAA)  ← within-entry, NOOIT cross-entry
 ```
 
-Kruisposten worden niet afgeletterd via MatchSets. Ze worden opgelost door een memoriaalpost die het bedrag uitsplitst naar specifieke kosten- of opbrengstrekeningen.
+De OffsetID van een kruispost wijst altijd binnen de eigen boeking en zegt dus niets over afletteren. Staat afletteren aan op de rekening (`Matching = true`), dan letter je een debetregel tegen een creditregel af via MatchSets (beide `TransactionLine`). Heeft een kruispost geen tegenhanger, dan lost een memoriaalboeking die het bedrag uitsplitst hem op.
 
 ## GLAccount Types en OffsetID Gedrag
 
 | Type | TypeDescription | OffsetID op bankdagboek | OffsetID op factuur/inkoopdagboek |
 |------|----------------|------------------------|----------------------------------|
 | 12 | Bank | Altijd null | n.v.t. |
-| 90 | General (kruisposten) | Within-entry (→ Bank) | n.v.t. |
+| tussenrekening (`Matching = true`) | Kruisposten | Within-entry (→ Bank) | n.v.t. |
 | 20 | Accounts receivable | Within-entry (→ Bank) | null = onafgeletterd, GUID = afgeletterd |
 | 22 | Accounts payable | Within-entry (→ Bank) | null = onafgeletterd, GUID = afgeletterd |
 
@@ -170,7 +172,7 @@ Kruisposten worden niet afgeletterd via MatchSets. Ze worden opgelost door een m
 | Patroon | GLAccount Type | InvoiceNumber | OffsetID | Betekenis |
 |---------|---------------|---------------|----------|-----------|
 | Betaling zonder factuur | 22 (crediteuren) | `null` | gevuld (within-entry) | Bankbetaling gedaan, geen inkoopfactuur aangemaakt |
-| Geparkeerd bedrag | 90 (kruisposten) | `null` | gevuld (within-entry) | Bedrag geparkeerd, moet uitgesplitst |
+| Geparkeerd bedrag | tussenrekening | `null` | gevuld (within-entry) | Bedrag geparkeerd, moet uitgesplitst |
 | Koersverschil | 22 (crediteuren) | gevuld | `null` | Klein bedrag, omschrijving "Koersverschil" |
 | Betalingsverschil | 22 (crediteuren) | gevuld | `null` | Klein bedrag, omschrijving "Betalingsverschil" |
 
@@ -189,5 +191,5 @@ Is het een factuur-/inkoopdagboek-regel?
                           ├─ Check InvoiceNumber:
                           │    ├─ null → betaling zonder factuur (actie vereist)
                           │    └─ gevuld → betaling met factuur
-                          └─ Gebruik Receivables/Payments endpoint als alternatief
+                          └─ Gebruik Read/ReceivablesList of PayablesList als alternatief
 ```

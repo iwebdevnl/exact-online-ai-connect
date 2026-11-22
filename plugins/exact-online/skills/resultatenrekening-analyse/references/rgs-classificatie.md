@@ -14,6 +14,8 @@ Met `read_operation`:
 {
   "service": "Financial",
   "entity": "GLAccountClassificationMappings",
+  "division": {division},
+  "select": "GLAccountCode,ClassificationCode,ClassificationDescription,GLSchemeCode,GLSchemeDescription",
   "top": 60
 }
 ```

@@ -4,7 +4,8 @@ description: >
   Deze skill moet gebruikt worden wanneer de gebruiker een BTW-aangifte in Exact Online wil
   controleren of voorbereiden: BTW-bedragen uit de boekingen vergelijken met de aangifte,
   afwijkingen opsporen en ICP-prestaties nalopen. Ook bij een losse vraag als "check mijn BTW"
-  of "klopt mijn aangifte".
+  of "klopt mijn aangifte". Alleen lezen: de skill boekt niets. De volledige maand- of
+  kwartaalafsluiting (bank, boekingsvoorstellen, tussenrekeningen) hoort bij maandafsluiting.
 
   Triggers: 'btw aangifte', 'btw controle', 'btw aansluiting', 'omzetbelasting',
   'kwartaalaangifte', 'btw verschil', 'suppletie', 'ICP opgave', 'voorbelasting', 'vat return'.
@@ -23,6 +24,15 @@ afrondingsverschillen die oplopen, en openstaande boekingsvoorstellen die de aan
 Door systematisch te controleren voorkom je naheffingen en boetes.
 
 ## Stap-voor-stap Workflow
+
+### Stap 0: Administratie kiezen
+
+Roep `get_started` aan. Heeft de gebruiker meer dan één administratie, laat hem dan kiezen
+(`get_divisions` of `list_administrations`). Stuur daarna bij elke `read_operation` en
+`analyze_data` het administratienummer expliciet mee in `division` (een getal), ook als je het
+eerder al gebruikte: de server kan niet zien uit welk gesprek een aanroep komt. Lees in de
+`get_started`-respons ook het abonnement af: `analyze_data` bestaat alleen op Trial en Analytics,
+en kan per administratie uitstaan.
 
 ### Stap 1: Bepaal de BTW-periode
 
@@ -47,6 +57,7 @@ Gebruik het Returns endpoint om de ingediende of concept-aangifte op te halen.
 {
   "service": "Read",
   "entity": "Returns",
+  "division": {division},
   "select": "DocumentID,Period,Year,Status,Amount,Description,Frequency,DueDate,Type"
 }
 ```
@@ -78,6 +89,7 @@ BTW-rekeningen hebben `GLAccount.Type = 24` (VAT). Filter daarop, niet op rekeni
 {
   "service": "Financial",
   "entity": "GLAccounts",
+  "division": {division},
   "filters": { "Type": 24 },
   "select": "Code,Description,BalanceType"
 }
@@ -94,9 +106,11 @@ Zo krijg je alle BTW-rekeningen, ongeacht het gebruikte rekeningschema. Typische
 `Description`, laat de indeling bij twijfel door de gebruiker bevestigen, en gebruik in alle
 volgende stappen deze codes. Nooit een aangenomen rekeningnummer of nummerbereik.
 
-**Fallback**: levert `Type: 24` niets op in een niet-standaard administratie, val dan terug op
-een rekeningnummer-bereik (vaak 1500-1599), en controleer de gevonden rekeningen handmatig
-voordat je ze in de berekening gebruikt.
+**Fallback**: levert `Type: 24` niets op in een niet-standaard administratie, haal de
+BTW-rekeningen dan uit de BTW-codes zelf: `GLToPayCode` (af te dragen) en `GLToClaimCode`
+(te vorderen) op `Vat/VATCodes` (stap 5) wijzen per code de rekening aan. Gebruik geen
+rekeningnummer-bereik. Laat de gevonden rekeningen door de gebruiker bevestigen voordat je ze in
+de berekening gebruikt.
 
 ### Stap 4: Haal BTW-boekingen op uit de administratie
 
@@ -110,10 +124,11 @@ Dit is de kern van de controle. Gebruik ReportingBalance als primaire bron (alti
 {
   "service": "Financial",
   "entity": "ReportingBalance",
+  "division": {division},
   "filters": {
     "GLAccountCode": ["<code1 uit stap 3>", "<code2 uit stap 3>", "<...>"],
-    "ReportingYear": "<jaar>",
-    "ReportingPeriod": { "$gte": "<beginperiode>", "$lte": "<eindperiode>" }
+    "ReportingYear": <jaar>,
+    "ReportingPeriod": { "$gte": <beginperiode>, "$lte": <eindperiode> }
   },
   "select": "GLAccountCode,GLAccountDescription,ReportingPeriod,Amount,Type"
 }
@@ -142,26 +157,24 @@ Type 50 bevat de tegenboeking van de vorige BTW-aangifte en vertekent het beeld.
 
 **Via analyze_data (als beschikbaar en gesynchroniseerd)**:
 
-**Tool: `analyze_data`** (bestaat alleen op Trial en Analytics, niet op Essentials). De
-`division`-parameter is optioneel: laat je hem weg, dan gebruikt de tool de geselecteerde
-administratie.
+**Tool: `analyze_data`** (bestaat alleen op Trial en Analytics, niet op Essentials, en kan per
+administratie uitstaan). Stuur `division` altijd mee.
 
 ```json
 {
-  "division": "<administratiecode>",
+  "division": {division},
   "query": {
     "table": "Financial/TransactionLines",
     "select": ["GLAccountCode", "GLAccountDescription", "Type"],
     "aggregations": [
-      { "function": "SUM", "column": "AmountDC", "alias": "Bedrag" },
-      { "function": "SUM", "column": "VATAmountDC", "alias": "BTW_Bedrag" },
+      { "function": "SUM", "column": "AmountDC", "alias": "BTW_Bedrag" },
       { "function": "COUNT", "column": "ID", "alias": "Aantal_Boekingen" }
     ],
     "groupBy": ["GLAccountCode", "GLAccountDescription", "Type"],
     "filters": [
-      { "column": "FinancialYear", "operator": "=", "value": "<jaar>" },
-      { "column": "FinancialPeriod", "operator": ">=", "value": "<beginperiode>" },
-      { "column": "FinancialPeriod", "operator": "<=", "value": "<eindperiode>" },
+      { "column": "FinancialYear", "operator": "=", "value": <jaar> },
+      { "column": "FinancialPeriod", "operator": ">=", "value": <beginperiode> },
+      { "column": "FinancialPeriod", "operator": "<=", "value": <eindperiode> },
       { "column": "GLAccountCode", "operator": "IN", "values": ["<code1 uit stap 3>", "<code2 uit stap 3>", "<...>"] }
     ]
   }
@@ -169,12 +182,15 @@ administratie.
 ```
 
 **Let op analyze_data veldnamen**:
-- Gebruik `VATAmountDC` voor BTW-bedrag in divisievaluta (DC = Division Currency)
-- `AmountVATFC` bestaat ook maar is in vreemde valuta (FC = Foreign Currency)
+- Omdat de query alleen de BTW-rekeningen uit stap 3 selecteert, is `SUM(AmountDC)` daar het
+  BTW-bedrag in de valuta van de administratie. Een veld `VATAmountDC` bestaat niet op
+  TransactionLines; de query wordt dan geweigerd.
+- `AmountVATFC` en `AmountVATBaseFC` (grondslag) staan in de transactievaluta (FC). Gebruik ze
+  alleen als indicatie bij een administratie die uitsluitend in euro boekt.
 - Check altijd of de analyze_data tabel gesynchroniseerd is via `list_available_tables`
 - Bij status `syncing`: val terug op ReportingBalance via REST API
-- Op Essentials bestaan `analyze_data` en `list_available_tables` niet. Zeg dat dan expliciet
-  en doe de hele controle via ReportingBalance
+- Op Essentials, of als analyse voor deze administratie uitstaat (`ADMINISTRATION_TIER_RESTRICTED`),
+  werkt `analyze_data` niet. Zeg dat dan expliciet en doe de hele controle via ReportingBalance
 
 ### Stap 5: Haal BTW-codes op
 
@@ -186,7 +202,8 @@ Haal altijd de werkelijke BTW-codes op uit de administratie:
 {
   "service": "Vat",
   "entity": "VATCodes",
-  "select": "Code,Description,Percentage,EUSalesListing"
+  "division": {division},
+  "select": "Code,Description,Percentage,EUSalesListing,GLToPayCode,GLToClaimCode"
 }
 ```
 
@@ -234,8 +251,11 @@ Controleer factoren die de aangifte nog kunnen beïnvloeden:
    na deze boeking moet (nagenoeg) nul zijn voor de vorige periode.
 
 2. **Openstaande boekingsvoorstellen**: Facturen die nog niet geboekt zijn maar in de periode vallen.
+   Tel ze met `read_operation` op service `Documents`, entity `Documents`, filter
+   `ProposedEntryStatus: 20`, select `ID,Subject,DocumentDate,AccountName,AmountFC`. Verwerken
+   hoort bij de skill boekingsvoorstellen, niet hier.
 
-3. **Naboekingen**: Boekingen na de periodeafsluiting die aan een afgesloten periode zijn toegerekend.
+3. **Naboekingen**: Boekingen na de maandafsluiting die aan een afgesloten periode zijn toegerekend.
 
 4. **BTW-tussenrekeningen**: Controleer of deze op nul staan na de afdrachtboeking.
 
@@ -248,22 +268,22 @@ BTW-controle rapport, Q4 2025 (oktober t/m december)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Stand per [datum] | Aangifte status: [Concept/Ingediend/Verwerkt]
 
-✅ Verschuldigde BTW hoog tarief (1a):     € 47.830,34
+[OK] Verschuldigde BTW hoog tarief (1a):  € 47.830,34
    Verkoop:       € 54.700,99
    Creditnota's:  € -6.870,65
 
-✅ ICP verwervingen (4a):                  € 12.073,14
-✅ Verlegde BTW (4b):                      €  8.627,39
+[OK] ICP verwervingen (4a):               € 12.073,14
+[OK] Verlegde BTW (4b):                   €  8.627,39
    Totaal verschuldigd:                    € 68.530,87
 
-✅ Voorbelasting 9% (5b):                  €     81,00
-✅ Voorbelasting 21% (5b):                 € 53.429,85
+[OK] Voorbelasting 9% (5b):               €     81,00
+[OK] Voorbelasting 21% (5b):              € 53.429,85
    Totaal voorbelasting:                   € 53.510,85
 
-✅ Per saldo terug te ontvangen:           € 15.020,02
-✅ Aangifte bedrag:                        € 15.032,00
+[OK] Per saldo terug te ontvangen:        € 15.020,02
+[OK] Aangifte bedrag:                     € 15.032,00
 
-⚠️ Afrondingsverschil:                    €     11,98
+[LET OP] Afrondingsverschil:              €     11,98
    → 0,02% van het verschuldigde bedrag, binnen tolerantie
 
 Aanbevelingen:
@@ -289,11 +309,12 @@ Aanbevelingen:
 | VATCodes zit in de `Vat`-service | Niet in `Financial` |
 | `TransactionType` bestaat niet op VATCodes | Gebruik `EUSalesListing` om ICP-gerelateerde codes te herkennen |
 | Returns heeft `Frequency`, niet `ReportingFrequency` | Het veld heet Frequency |
-| BTW-rekeningen herken je aan `GLAccount.Type = 24` | Een nummerbereik (vaak 1500-1599) is hooguit een noodgreep als Type 24 niets oplevert, en moet dan handmatig geverifieerd worden. Type 12 = Bank en Type 22 = Crediteuren zijn nooit BTW-rekeningen |
-| analyze_data: gebruik `VATAmountDC` | `AmountVATFC` is vreemde valuta, `VATAmountDC` is divisievaluta |
+| BTW-rekeningen herken je aan `GLAccount.Type = 24` | Levert dat niets op, neem `GLToPayCode`/`GLToClaimCode` van de VATCodes. Nooit een nummerbereik. Type 12 = Bank en Type 22 = Crediteuren zijn nooit BTW-rekeningen |
+| analyze_data: `VATAmountDC` bestaat niet op TransactionLines | Sommeer `AmountDC` over de BTW-rekeningen; `AmountVATFC` en `AmountVATBaseFC` zijn transactievaluta |
 | TransactionLines zit in de `Financialtransaction`-service | Niet in `Financial`, bij gebruik via `read_operation` |
 | `read_operation` levert maximaal 60 records | Splits de call op zodra je precies 60 rijen terugkrijgt |
-| analyze_data en list_available_tables bestaan niet op Essentials | Alleen op Trial en Analytics. Doe de controle op Essentials volledig via ReportingBalance |
+| analyze_data en list_available_tables bestaan niet op Essentials | Alleen op Trial en Analytics, en per administratie kan analyse uitstaan. Doe de controle dan volledig via ReportingBalance |
+| `division` bij elke aanroep | Altijd expliciet meesturen; de server kan niet zien uit welk gesprek een aanroep komt |
 
 ## Communicatie
 

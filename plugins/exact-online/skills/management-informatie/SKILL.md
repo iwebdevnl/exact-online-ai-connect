@@ -2,11 +2,12 @@
 name: management-informatie
 description: >
   Deze skill moet gebruikt worden bij vragen om commerciële stuurinformatie uit Exact
-  Online: dashboard, KPI's, omzet per klant of categorie, marge, cashflow-positie of een
-  periodevergelijking. Triggers: 'management informatie', 'dashboard', 'KPI',
-  'stuurinformatie', 'omzet per klant', 'klantconcentratie', 'groeiers en dalers',
-  'recurring revenue', 'marge', 'cashflow', 'vergelijken met vorig jaar', 'QoQ', 'YoY'.
-  Een formele resultatenrekening hoort bij resultatenrekening-analyse.
+  Online: managementrapport, KPI's, omzet per klant of categorie, marge, actuele kaspositie of
+  een periodevergelijking. Triggers: 'management informatie', 'managementrapport',
+  'KPI', 'stuurinformatie', 'omzet per klant', 'klantconcentratie', 'groeiers en dalers',
+  'recurring revenue', 'marge', 'hoe staan we ervoor', 'vergelijken met vorig jaar', 'QoQ', 'YoY'.
+  Een formele resultatenrekening hoort bij resultatenrekening-analyse, een kasstroomoverzicht
+  bij cashflow-analyse en een liquiditeitsprognose of cashflow-dashboard bij liquiditeitsprognose.
 ---
 
 # Management Informatie
@@ -14,6 +15,14 @@ description: >
 Actuele stuurinformatie voor ondernemers, zonder Excel-exports. De ingebouwde rapportage van
 Exact Online is goed voor de boekhouder, maar te statisch voor de ondernemer die dagelijks
 wil weten hoe het bedrijf ervoor staat.
+
+## Stap 0: administratie kiezen
+
+Roep `get_started` aan. Heeft de gebruiker meer dan één administratie, laat hem dan kiezen
+(`get_divisions` of `list_administrations`). Stuur daarna bij elke `read_operation` en
+`analyze_data` het administratienummer expliciet mee in `division` (een getal), ook als je het
+eerder al gebruikte. Lees in de respons ook het abonnement af, zie "Beschikbaarheid en
+abonnement" hieronder.
 
 ## Databronnen
 
@@ -41,16 +50,26 @@ als indicatief.
 | Cashflow, debiteuren | `read_operation` | `Read/ReceivablesList` |
 | Cashflow, crediteuren | `read_operation` | `Bulk/Cashflow/Payments` |
 
-`read_operation` doet alleen GET en geeft maximaal 60 records per call. Op Bulk-endpoints
-werkt `skip` niet: pagineer daar met `page_token` uit `next_page.page_token`.
+`read_operation` doet alleen GET en geeft maximaal 60 records per pagina (op Bulk-endpoints
+1000). Op Bulk-endpoints werkt `skip` niet en is een `select` verplicht: pagineer daar met
+`page_token` uit `next_page.page_token`.
 
 ### Beschikbaarheid en abonnement
 
 `analyze_data` en `list_available_tables` bestaan alleen op het Trial- en
-Analytics-abonnement. Op het Essentials-abonnement zijn de modules 3 tot en met 6 hieronder
-niet uitvoerbaar zoals beschreven: val dan terug op REST-rapportages via `read_operation`
-(`Financial/ReportingBalance` per periode) en meld de gebruiker dat de aggregaties beperkter
-zijn.
+Analytics-abonnement, en analyse kan per administratie uitstaan
+(`ADMINISTRATION_TIER_RESTRICTED`; dan niets laten upgraden, de eigenaar zet het aan). In die
+gevallen zijn de modules 3 tot en met 6 hieronder niet uitvoerbaar zoals beschreven: val dan
+terug op REST-rapportages via `read_operation` en meld de gebruiker dat de aggregaties beperkter
+zijn:
+
+- Totale omzet, kosten en resultaat, dit jaar tegenover vorig jaar: `Read/ProfitLossOverview`
+  (select `CurrentYear,CurrentPeriod,RevenueCurrentYear,CostsCurrentYear,ResultCurrentYear,RevenuePreviousYear,CostsPreviousYear,ResultPreviousYear`).
+- Omzet en kosten per grootboekrekening of per periode: `Financial/ReportingBalance` per periode,
+  gekoppeld aan `GLAccount.Type` via `Financial/GLAccounts`. Gebruik daarvoor `read_operation`,
+  niet `analyze_data`: de analyse-kopie van ReportingBalance kan verwerkte periodes dubbel tellen.
+- Omzet per klant, klantconcentratie en groeiers/dalers zijn zonder analyse niet volledig te
+  maken. Zeg dat eerlijk in plaats van een top-N uit één pagina facturen te bouwen.
 
 Check vóór gebruik met `list_available_tables` of de tabel gesynchroniseerd is. Bij
 `sync_status = syncing` loopt de import nog en kunnen resultaten incompleet zijn: waarschuw
@@ -125,6 +144,7 @@ Met `read_operation`:
 {
   "service": "Financial",
   "entity": "GLAccounts",
+  "division": {division},
   "filters": { "Type": [10, 12, 14, 16] },
   "select": "Code,Description,Type,TypeDescription"
 }
@@ -141,6 +161,7 @@ Met `read_operation`:
 {
   "service": "Financial",
   "entity": "ReportingBalance",
+  "division": {division},
   "filters": {
     "GLAccountCode": ["<code1 uit stap 1>", "<code2 uit stap 1>", "<...>"],
     "ReportingYear": <jaar>
@@ -149,7 +170,8 @@ Met `read_operation`:
 }
 ```
 
-Cumulatief banksaldo is de som van Amount over die rekeningen.
+Cumulatief banksaldo is de som van Amount over die rekeningen. ReportingBalance levert een rij
+per rekening, periode en Type: blader met `page_token` tot alle rijen binnen zijn.
 
 ### Stap 2: te ontvangen (debiteuren)
 
@@ -162,19 +184,20 @@ Met `read_operation`:
 {
   "service": "Read",
   "entity": "ReceivablesList",
+  "division": {division},
   "select": "AccountName,Amount,JournalCode,JournalDescription,InvoiceNumber,InvoiceDate,DueDate,Description"
 }
 ```
 
-Classificeer altijd op `JournalCode` plus het teken van Amount:
+Classificeer altijd op het dagboektype van `JournalCode` plus het teken van Amount. Welke codes
+een administratie gebruikt ligt niet vast: haal ze op via `Financial/Journals` (select
+`Code,Description,Type`) en koppel elke `JournalCode` aan zijn `Type` (12 = bank, 20 = verkoop).
 
-| JournalCode | Amount | Betekenis | Actie |
+| Dagboek (Journals.Type) | Amount | Betekenis | Actie |
 |---|---|---|---|
-| Bankdagboek (bijv. `"20"`, `"23"`) | negatief | Tegoed, ontvangen betaling nog niet afgeletterd | Afletteren |
-| Verkoopboek (bijv. `"70"`) | positief | Vordering, openstaande verkoopfactuur | Opvolgen |
-| Verkoopboek (bijv. `"70"`) | negatief | Tegoed, openstaande creditnota | Uitbetalen of verrekenen |
-
-Controleer de bankdagboek-codes via `Financial/Journals` met `Type: 12`.
+| Bankdagboek (Type 12), `InvoiceNumber` 0 | negatief | Tegoed, ontvangen betaling nog niet afgeletterd | Afletteren (skill afletteren) |
+| Verkoopboek (Type 20) | positief | Vordering, openstaande verkoopfactuur | Opvolgen |
+| Verkoopboek (Type 20) | negatief | Tegoed, openstaande creditnota | Uitbetalen of verrekenen |
 
 ### Stap 3: te betalen (crediteuren)
 
@@ -184,6 +207,7 @@ Met `read_operation`:
 {
   "service": "Bulk",
   "entity": "Cashflow/Payments",
+  "division": {division},
   "filters": { "Status": [20, 30] },
   "select": "AccountName,AmountDC,DueDate,InvoiceNumber"
 }
@@ -205,6 +229,7 @@ Met `analyze_data`:
 
 ```json
 {
+  "division": {division},
   "query": {
     "table": "Financial/TransactionLines",
     "joins": [{
@@ -219,8 +244,8 @@ Met `analyze_data`:
     "filters": [
       { "column": "t1.Type", "operator": "=", "value": 110 },
       { "column": "t0.Type", "operator": "!=", "value": 310 },
-      { "column": "Date", "operator": ">=", "value": "2025-01-01" },
-      { "column": "Date", "operator": "<=", "value": "2026-03-31" }
+      { "column": "Date", "operator": ">=", "value": "<startdatum>" },
+      { "column": "Date", "operator": "<=", "value": "<einddatum>" }
     ],
     "dateGroupBy": [
       { "column": "Date", "part": "YEAR", "alias": "Jaar" },
@@ -234,7 +259,8 @@ Met `analyze_data`:
 }
 ```
 
-Omzet staat credit en is dus negatief in TransactionLines. `"sign": -1` op de aggregatie
+Vul `<startdatum>` en `<einddatum>` (JJJJ-MM-DD) met de gevraagde periode; gebruik geen vaste
+datums uit dit voorbeeld. Omzet staat credit en is dus negatief in TransactionLines. `"sign": -1` op de aggregatie
 draait dat direct om, zodat je niet achteraf hoeft te ABS-en. Laat je `sign` weg, gebruik
 dan ABS() bij weergave en let op de sorteerrichting (`ASC` = hoogste omzet eerst).
 
@@ -292,9 +318,10 @@ Signaleringsdrempels staan in `references/benchmarks.md`.
 
 Inzicht in de commerciële gezondheid, voorbij de pure financiële cijfers.
 
-- **Recurring vs eenmalig.** Classificeer de grootboekrekeningen uit de omzet-per-categorie
-  query op naam: "Abonnement" is recurring, "Maatwerk", "Project", "Consult" en "Overig" zijn
-  eenmalig. Presenteer als "X% van de omzet is recurring", met de trend.
+- **Recurring vs eenmalig.** Exact kent daar geen rekeningtype voor. Toon de omzetrekeningen
+  (Type 110) uit de omzet-per-categorie query en laat de gebruiker aanwijzen welke recurring zijn
+  (een naam als "Abonnementen" is een suggestie, geen classificatie). Presenteer daarna als
+  "X% van de omzet is recurring", met de trend, en noem welke rekeningen je hebt meegeteld.
 - **Klantconcentratie.** Bereken uit de omzet-per-klant query het aandeel van de top 5 en de
   top 10 in de totale omzet.
 - **Groeiers en dalers.** Vergelijk de omzet per klant tussen twee periodes, sorteer op

@@ -8,6 +8,9 @@ description: >
   Triggers: 'debiteurenbeheer', 'openstaande facturen opvolgen', 'betalingsherinneringen',
   'wie moet nog betalen', 'achterstallige facturen', 'ouderdomsanalyse', 'wanbetalers',
   'betaalgedrag', 'DSO', 'welke klanten betalen te laat'.
+  Alleen lezen en voorbereiden: de skill boekt niets. Ontvangen betalingen koppelen aan facturen
+  (afletteren) hoort bij de skill afletteren; een vooruitkijkende liquiditeitsprognose bij
+  liquiditeitsprognose.
 ---
 
 # Debiteurenbeheer
@@ -24,6 +27,13 @@ klantrelatie (een vriendelijke herinnering is beter dan een boze brief na 90 dag
 
 ## Analyse Workflow
 
+### Stap 0: Administratie kiezen
+
+Roep `get_started` aan. Heeft de gebruiker meer dan één administratie, laat hem dan kiezen
+(`get_divisions` of `list_administrations`). Stuur daarna bij elke `read_operation` en
+`analyze_data` het administratienummer expliciet mee in `division` (een getal), ook als je het
+eerder al gebruikte. Lees in de respons ook het abonnement af: stap 4 vereist Trial of Analytics.
+
 ### Stap 1: Totaaloverzicht ophalen
 
 Start met een quick-scan via OutstandingInvoicesOverview voor de totalen:
@@ -33,7 +43,8 @@ Start met een quick-scan via OutstandingInvoicesOverview voor de totalen:
 ```json
 {
   "service": "Read",
-  "entity": "OutstandingInvoicesOverview"
+  "entity": "OutstandingInvoicesOverview",
+  "division": {division}
 }
 ```
 
@@ -52,7 +63,8 @@ Haal de ouderdomsanalyse op per klant:
 ```json
 {
   "service": "Read",
-  "entity": "AgingReceivablesList"
+  "entity": "AgingReceivablesList",
+  "division": {division}
 }
 ```
 
@@ -89,7 +101,8 @@ Voor een compact totaaloverzicht per ouderdomsgroep (zonder klantdetail), gebrui
 ```json
 {
   "service": "Read",
-  "entity": "AgingOverview"
+  "entity": "AgingOverview",
+  "division": {division}
 }
 ```
 
@@ -107,15 +120,16 @@ Voor klanten met significante openstaande bedragen, haal de individuele facturen
 {
   "service": "Bulk",
   "entity": "Cashflow/Receivables",
+  "division": {division},
   "filters": { "Status": [20, 30] },
-  "select": "AccountName,AccountCode,AmountDC,DueDate,InvoiceNumber,InvoiceDate,Description,CurrencyCode"
+  "select": "AccountName,AccountCode,AmountDC,DueDate,InvoiceNumber,InvoiceDate,Description,Currency"
 }
 ```
 
-**Paginatie op Bulk-endpoints**: Bulk-endpoints accepteren geen `skip`. Ze pagineren met een
-cursor: neem `next_page.page_token` uit de response over als `page_token` in de volgende call en
-herhaal tot er geen `next_page` meer terugkomt. Dit is de enige manier om boven de 60 records
-per call uit te komen, en dus de enige manier om een compleet debiteurenoverzicht te krijgen.
+**Paginatie op Bulk-endpoints**: Bulk-endpoints eisen een `select`, leveren tot 1000 records per
+pagina en accepteren geen `skip`. Ze pagineren met een cursor: neem `next_page.page_token` uit de
+response over als `page_token` in de volgende call en herhaal tot er geen `next_page` meer
+terugkomt. Zo krijg je een compleet debiteurenoverzicht.
 
 **Let op AmountDC teken**: Openstaande debiteuren hebben een **negatief** AmountDC in
 Cashflow/Receivables. Gebruik ABS(AmountDC) voor het te ontvangen bedrag.
@@ -130,61 +144,77 @@ Dit zijn milliseconden sinds Unix epoch (1 jan 1970). Converteer naar datum voor
 ```json
 {
   "service": "Read",
-  "entity": "ReceivablesList"
+  "entity": "ReceivablesList",
+  "division": {division}
 }
 ```
 
 Dit geeft individuele openstaande regels met Amount (negatief), DueDate, JournalCode,
 JournalDescription, InvoiceNumber, InvoiceDate, AccountName, Description, AmountInTransit.
 Handig voor het identificeren van welk dagboek/bankrekening de post bevat. Ook hier geldt de
-limiet van 60 records per call.
+limiet van 60 records per pagina: blader met `page_token`.
 
 **Let op**: ReceivablesList Amount is ook **negatief** voor openstaande debiteuren.
 
+**Ontvangen geld zonder factuur.** Een regel met `InvoiceNumber = 0` in ReceivablesList is een
+ontvangst die nog niet aan een factuur is gekoppeld. Die staat niet in Cashflow/Receivables.
+Meld zulke regels apart ("ontvangen, nog niet afgeletterd") in plaats van de klant een
+herinnering te sturen voor een factuur die mogelijk al betaald is, en verwijs voor het koppelen
+naar de skill afletteren. Filter er gericht op met `filters: { "InvoiceNumber": 0 }`.
+
 ### Stap 4: Omzetvolume per klant (via analyze_data)
 
-Deze query meet **hoeveel er per klant is gefactureerd**, niet hoe snel er is betaald. Type 20
-zijn verkoopboekingen, en daar zit geen betaaldatum in. Je kunt er dus geen betaaltermijn of
-betaalgedrag per klant uit afleiden. Gebruik hem als volume-context bij de ouderdomsanalyse:
+Deze query meet **hoeveel omzet er per klant is geboekt**, niet hoe snel er is betaald. Er zit
+geen betaaldatum in, dus je kunt er geen betaaltermijn of betaalgedrag per klant uit afleiden. Gebruik hem als volume-context bij de ouderdomsanalyse:
 € 300 openstaand bij een klant met € 400.000 omzet is een ander gesprek dan € 300 bij een klant
 met € 900 omzet.
 
 Check eerst of analyze_data gesynchroniseerd is via `list_available_tables`.
 
-**Tool: `analyze_data`** (bestaat alleen op Trial en Analytics, niet op Essentials). De
-`division`-parameter is optioneel: laat je hem weg, dan gebruikt de tool de geselecteerde
-administratie. Vul `<jaar>` met het boekjaar dat je analyseert, gebruik geen vast jaartal.
+**Tool: `analyze_data`** (bestaat alleen op Trial en Analytics, niet op Essentials, en kan per
+administratie uitstaan). Vul `<jaar>` met het boekjaar dat je analyseert, gebruik geen vast
+jaartal.
 
 ```json
 {
-  "division": "<administratiecode>",
+  "division": {division},
   "query": {
     "table": "Financial/TransactionLines",
+    "joins": [{
+      "table": "Financial/GLAccounts", "type": "INNER",
+      "on": { "leftColumn": "GLAccountCode", "rightColumn": "Code" }
+    }],
     "select": ["AccountName"],
     "aggregations": [
-      { "function": "SUM", "column": "AmountDC", "alias": "Totaal_Gefactureerd" },
-      { "function": "COUNT", "column": "ID", "alias": "Aantal_Facturen" }
+      { "function": "SUM", "column": "AmountDC", "alias": "Omzet", "sign": -1 },
+      { "function": "COUNT_DISTINCT", "column": "EntryNumber", "alias": "Aantal_Boekingen" }
     ],
     "groupBy": ["AccountName"],
     "filters": [
-      { "column": "Type", "operator": "=", "value": 20 },
-      { "column": "FinancialYear", "operator": "=", "value": "<jaar>" }
-    ]
+      { "column": "t1.BalanceType", "operator": "=", "value": "W" },
+      { "column": "t1.Type", "operator": "=", "value": 110 },
+      { "column": "FinancialYear", "operator": "=", "value": <jaar> }
+    ],
+    "orderBy": [{ "column": "Omzet", "direction": "DESC" }]
   }
 }
 ```
 
+Filter op de omzetrekeningen (`t1.Type = 110`), niet op de boekingssoort `Type = 20`: een
+verkoopboeking bevat ook de debiteuren- en btw-regel, en die salderen de som naar bijna nul.
+
 **Betaalgedrag per klant is met deze bronnen niet te berekenen.** Daarvoor heb je per factuur
 zowel de factuurdatum als de betaaldatum nodig, en die combinatie zit niet in
-AgingReceivablesList, Cashflow/Receivables of TransactionLines Type 20. Benader het in plaats
+AgingReceivablesList, Cashflow/Receivables of de omzetregels in TransactionLines. Benader het in plaats
 daarvan met de ouderdomsanalyse uit stap 2: het bedrag per klant in AgeGroup3 en AgeGroup4 is de
 bruikbaarste indicator van structureel laat betalen die zonder betaaldatums beschikbaar is.
 Beloof de gebruiker geen betaaltermijn in dagen per klant.
 
 **Let op**: Bij status `syncing` op analyze_data, val terug op de REST API endpoints
-(AgingReceivablesList + Cashflow/Receivables) die altijd actueel zijn. Op Essentials bestaan
-`analyze_data` en `list_available_tables` niet: zeg dat dan expliciet en gebruik
-ReportingBalance voor de omzetcijfers.
+(AgingReceivablesList + Cashflow/Receivables) die altijd actueel zijn. Op Essentials, of als
+analyse voor deze administratie uitstaat, werkt `analyze_data` niet: zeg dat dan expliciet.
+Omzet per klant is dan niet volledig te maken; voor de totale omzet gebruik je
+`Read/ProfitLossOverview` (select `CurrentYear,CurrentPeriod,RevenueCurrentPeriod,RevenueCurrentYear`).
 
 ### Stap 5: DSO berekenen (overall, niet per klant)
 
@@ -194,7 +224,8 @@ openstaande bedrag per klant is een momentopname zonder toerekening aan een peri
 teller en de noemer zouden over verschillende dingen gaan en het getal zou betekenisloos zijn.
 
 Gebruik de OutstandingInvoicesOverview (Stap 1) voor het totale openstaande bedrag, en
-analyze_data of ReportingBalance voor de omzet over de periode. Een stijgende DSO is een
+analyze_data (stap 4 zonder groepering per klant), `Read/ProfitLossOverview` of ReportingBalance
+op de omzetrekeningen (`GLAccount.Type = 110`) voor de omzet over de periode. Een stijgende DSO is een
 waarschuwingssignaal, dus bereken hem over meerdere opeenvolgende periodes en vergelijk.
 
 ## Escalatie-workflow
@@ -263,11 +294,13 @@ afgekapt resultaat van 60 rijen, zeg dat er dan bij.
 | `ReceivablesList` Amount is negatief | Zelfde als Cashflow/Receivables |
 | DueDate komt in OData-formaat `/Date(ms)/` | Milliseconden sinds epoch, converteer zelf naar een datum |
 | `read_operation` levert maximaal 60 records | Geldt ook voor AgingReceivablesList en ReceivablesList. Precies 60 rijen betekent: waarschijnlijk afgekapt |
-| Bulk-endpoints negeren `skip` | Pagineer met `page_token` uit `next_page.page_token` |
+| Bulk-endpoints negeren `skip` en eisen een `select` | Pagineer met `page_token` uit `next_page.page_token` |
+| Ontvangst zonder factuur | Staat alleen in ReceivablesList met `InvoiceNumber = 0`, niet in Cashflow/Receivables |
+| `division` bij elke aanroep | Altijd expliciet meesturen; de server kan niet zien uit welk gesprek een aanroep komt |
 | AgingReceivablesList heeft 0 filterbare velden | Sorteren en filteren doe je zelf op de output |
 | analyze_data kan status `syncing` hebben | Check `list_available_tables`, val terug op de REST-endpoints die altijd actueel zijn |
-| analyze_data en list_available_tables bestaan niet op Essentials | Alleen op Trial en Analytics. Op Essentials vervalt stap 4 en komt de omzet uit ReportingBalance |
-| TransactionLines Type 20 bevat geen betaaldatum | Betaalgedrag per klant is er niet uit af te leiden, alleen gefactureerd volume |
+| analyze_data en list_available_tables bestaan niet op Essentials | Alleen op Trial en Analytics. Op Essentials vervalt stap 4 en komt de totale omzet uit ProfitLossOverview |
+| Omzet per klant via TransactionLines | JOIN GLAccounts, `t1.Type = 110`; niet filteren op `Type = 20` (boekingssoort, saldeert naar nul). Bevat geen betaaldatum |
 
 ## Communicatie
 

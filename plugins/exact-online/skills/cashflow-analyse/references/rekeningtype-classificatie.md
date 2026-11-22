@@ -3,7 +3,7 @@
 Dit is de **officiële, volledige** `GLAccount.Type`-lijst (uit het entiteitsschema). Deze codes
 zijn platform-breed identiek in elke administratie. Classificeer hierop, niet op rekeningnummer
 of -naam. De generator
-(`${CLAUDE_PLUGIN_ROOT}/skills/cashflow-analyse/scripts/build_cashflow_workbook.py`) bevat exact
+(`scripts/build_cashflow_workbook.py` in deze skill) bevat exact
 dezelfde map.
 
 Kasvuistregel: **kaseffect = − mutatie(AmountDC)** voor elke niet-liquide rekening.

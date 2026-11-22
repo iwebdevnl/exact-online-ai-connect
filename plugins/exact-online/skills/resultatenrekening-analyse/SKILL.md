@@ -6,7 +6,9 @@ description: >
   structuur volgt het categorale model van BW2 Titel 9. Triggers: 'resultatenrekening',
   'winst- en verliesrekening', 'W&V', 'P&L', 'profit and loss', 'income statement',
   'exploitatieoverzicht', 'maandresultaat', 'kwartaalresultaat', 'jaarresultaat',
-  'resultatenrekening maken', 'BW2 Titel 9', 'jaarrekening model', 'RGS'.
+  'resultatenrekening maken', 'BW2 Titel 9', 'jaarrekening model', 'RGS'. Voor KPI's, omzet per
+  klant of een managementrapport is management-informatie bedoeld; voor de afsluitchecklist
+  maandafsluiting.
 ---
 
 # Resultatenrekening Analyse
@@ -55,6 +57,13 @@ Gebruik de `BalanceSide` van de GLAccount om te bepalen of een bedrag geflipt mo
 - Type 160 (financieel) en Type 90 (general): bevatten zowel baten als lasten, bepaal per
   rekening op `BalanceSide`.
 
+## Stap 0: administratie kiezen
+
+Roep `get_started` aan. Heeft de gebruiker meer dan één administratie, laat hem dan kiezen
+(`get_divisions` of `list_administrations`). Stuur daarna bij elke `read_operation` en
+`analyze_data` het administratienummer expliciet mee in `division` (een getal), ook als je het
+eerder al gebruikte: de server kan niet zien uit welk gesprek een aanroep komt.
+
 ## Stap 1: bepaal de scope
 
 Vraag, of leid af uit de context: welk boekjaar (standaard het huidige), welke periodes
@@ -71,6 +80,7 @@ Met `read_operation`:
 {
   "service": "Financial",
   "entity": "GLAccounts",
+  "division": {division},
   "filters": { "BalanceType": "W" },
   "select": "Code,Description,Type,TypeDescription,BalanceSide",
   "top": 60
@@ -86,8 +96,9 @@ sectie. Zie `references/rgs-classificatie.md`.
 
 ## Stap 3: haal de saldi op via read_operation
 
-Dit is de normale route. `Financial/ReportingBalance` en de `Read/`-rapportage-endpoints
-zijn niet opgenomen in de analyse-omgeving, dus de REST-weg is hier de werkende weg.
+Dit is de normale route, en hij werkt op elk abonnement. Gebruik voor ReportingBalance altijd
+`read_operation`: de analyse-kopie van die tabel kan verwerkte periodes dubbel tellen, het
+REST-endpoint zelf klopt.
 
 Met `read_operation`:
 
@@ -95,9 +106,10 @@ Met `read_operation`:
 {
   "service": "Financial",
   "entity": "ReportingBalance",
+  "division": {division},
   "filters": {
-    "ReportingYear": 2026,
-    "ReportingPeriod": 3,
+    "ReportingYear": <jaar>,
+    "ReportingPeriod": <periode>,
     "BalanceType": "W"
   },
   "select": "ID,GLAccountCode,GLAccountDescription,ReportingPeriod,Amount,BalanceType",
@@ -115,35 +127,44 @@ Met `read_operation`:
    periode hebben (meerdere dagboeken, kostenplaatsen).
 4. Voor cumulatief YTD: laat `ReportingPeriod` weg uit het filter.
 
+Vul `<jaar>` en `<periode>` in met de scope uit stap 1; gebruik geen vast jaartal.
+
 ## Stap 4 (optioneel): analyze_data als versneller
 
-Alleen als `list_available_tables` `Financial/ReportingBalance` toont met
-`sync_status = idle`. Dat is ongebruikelijk, deze tabel wordt doorgaans niet
-gesynchroniseerd. Controleer dus eerst, en ga bij twijfel gewoon door met Stap 3.
-
-`analyze_data` bestaat bovendien alleen op het Trial- en Analytics-abonnement.
-
-Met `analyze_data`:
+Alleen op Trial of Analytics, en als analyse voor deze administratie aanstaat. Gebruik dan niet
+de analyse-tabel `Financial/ReportingBalance` (die kan verwerkte periodes dubbel tellen), maar de
+boekingsregels zelf, gegroepeerd per rekening en periode:
 
 ```json
 {
+  "division": {division},
   "query": {
-    "table": "Financial/ReportingBalance",
-    "select": ["GLAccountCode", "GLAccountDescription", "ReportingPeriod", "Amount", "BalanceType"],
+    "table": "Financial/TransactionLines",
+    "joins": [{
+      "table": "Financial/GLAccounts", "type": "INNER",
+      "on": { "leftColumn": "GLAccountCode", "rightColumn": "Code" }
+    }],
+    "select": ["GLAccountCode", "GLAccountDescription", "FinancialPeriod"],
+    "aggregations": [{ "function": "SUM", "column": "AmountDC", "alias": "Bedrag" }],
+    "groupBy": ["GLAccountCode", "GLAccountDescription", "FinancialPeriod"],
     "filters": [
-      { "column": "ReportingYear", "operator": "=", "value": 2026 },
-      { "column": "BalanceType", "operator": "=", "value": "W" }
+      { "column": "FinancialYear", "operator": "=", "value": <jaar> },
+      { "column": "t1.BalanceType", "operator": "=", "value": "W" },
+      { "column": "t0.Type", "operator": "!=", "value": 310 }
     ],
     "orderBy": [
       { "column": "GLAccountCode", "direction": "ASC" },
-      { "column": "ReportingPeriod", "direction": "ASC" }
+      { "column": "FinancialPeriod", "direction": "ASC" }
     ],
     "limit": 10000
   }
 }
 ```
 
-Slaagt dit, dan heb je het hele jaar in één call en kun je Stap 3 overslaan.
+`t0.Type != 310` sluit de jaarafsluitingsboeking uit; zonder dat filter komt een afgesloten
+boekjaar op ongeveer nul uit. Slaagt dit, dan heb je het hele jaar in één call en kun je Stap 3
+overslaan. Controleer met `list_available_tables` dat TransactionLines niet op `syncing` staat;
+anders ga je door met Stap 3.
 
 ## Stap 5: classificeer en structureer
 
@@ -179,7 +200,10 @@ staat in `references/excel-opmaak.md`.
 2. **Sign-check:** omzet (Type 110) is negatief in de brondata, kosten positief.
 3. **Balans-check:** nettoresultaat is de som van alle W&V-bedragen met het juiste teken.
 4. **YTD-check:** per rekening moet de som van de maandkolommen gelijk zijn aan de YTD-kolom.
-5. **Vergelijk met Exact:** levert de gebruiker een export aan, vergelijk regel voor regel.
+5. **Vergelijk met Exact:** `Read/ProfitLossOverview` (select
+   `CurrentYear,CurrentPeriod,RevenueCurrentYear,CostsCurrentYear,ResultCurrentYear`) geeft
+   Exact's eigen omzet, kosten en resultaat voor het lopende jaar; het nettoresultaat moet
+   daarop aansluiten. Levert de gebruiker een export aan, vergelijk dan regel voor regel.
 
 ## Veelvoorkomende valkuilen
 

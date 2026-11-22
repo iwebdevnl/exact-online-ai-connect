@@ -7,7 +7,9 @@ description: >
   fouten in de administratie.
 
   Triggers: 'anomalie detectie', 'grootboek controle', 'fouten opsporen', 'dubbele boekingen',
-  'jaarwerk controle', 'tussenrekeningen controleren', 'verdachte boekingen'.
+  'jaarwerk controle', 'tussenrekeningen controleren', 'verdachte boekingen'. Alleen lezen en
+  signaleren: de skill boekt niets. De vaste checklist voor de maand- of kwartaalafsluiting hoort
+  bij maandafsluiting; het opruimen van openstaande posten bij afletteren.
 ---
 
 # Grootboek Anomalie-detectie
@@ -15,16 +17,16 @@ description: >
 Automatische controle op veelvoorkomende boekingsfouten en onregelmatigheden. Bespaart de
 boekhouder uren handmatig speurwerk en verhoogt de betrouwbaarheid van de administratie. Deze
 skill werkt in **elke** administratie omdat hij classificeert op **rekeningtype**
-(`GLAccount.Type`) en op omschrijving-trefwoorden, niet op administratie-specifieke
-grootboeknummers of codebereiken.
+(`GLAccount.Type` en `BalanceType`), niet op administratie-specifieke grootboeknummers,
+-namen of codebereiken.
 
 ## Waarom dit generiek is (lees dit eerst)
 
 Grootboeknummers verschillen per administratie: 1050 is niet altijd een kruispost, 4100 niet
 altijd kantoorkosten. Wat wél in elke Exact Online-administratie identiek is, is het veld `Type`
 op de grootboekrekening, een vaste platform-brede classificatie (bijv. 12 = Bank, 24 = VAT,
-90 = General). **Classificeer op `Type` en op omschrijving-trefwoorden, nooit op vast nummer of
-codebereik.** Zo blijft de detectie correct, ongeacht het rekeningschema van de klant.
+90 = General). **Selecteer op `Type`, nooit op vast nummer, naam of codebereik.** Zo blijft de
+detectie correct, ongeacht het rekeningschema van de klant.
 
 > Vuistregel: haal de relevante rekeningen altijd eerst live op met GLAccounts (op `Type`),
 > lees hun `Code` uit de response, en gebruik díe codes in de saldo-query's. Nooit een
@@ -39,8 +41,14 @@ meest voorkomende problemen op.
 
 > In alle voorbeelden hieronder staat `<jaar>` voor het boekjaar dat je controleert. Bepaal dat
 > aan het begin (huidig boekjaar of wat de gebruiker vraagt) en vul het overal in, gebruik geen
-> vast jaartal. `<administratiecode>` op de analyze_data-calls is optioneel: laat je `division`
-> weg, dan gebruikt de tool de geselecteerde administratie.
+> vast jaartal.
+
+## Stap 0: administratie kiezen
+
+Roep `get_started` aan. Heeft de gebruiker meer dan één administratie, laat hem dan kiezen
+(`get_divisions` of `list_administrations`). Stuur daarna bij elke `read_operation` en
+`analyze_data` het administratienummer expliciet mee in `division` (een getal), ook als je het
+eerder al gebruikte. Lees in de respons ook het abonnement af, zie de tier-gate hieronder.
 
 ## Controle-categorieën
 
@@ -58,8 +66,9 @@ periode.
 {
   "service": "Financial",
   "entity": "GLAccounts",
+  "division": {division},
   "filters": { "Type": [32, 90] },
-  "select": "Code,Description,Type,TypeDescription"
+  "select": "Code,Description,Type,TypeDescription,BalanceType"
 }
 ```
 
@@ -73,23 +82,25 @@ periode.
   PSP-tussenrekening, incasso te ontvangen, de meeste tussenrekeningen.
 - **Type 32** (Other assets): sommige kruisposten.
 
-**Stap 1b, filter binnen die set op omschrijving-trefwoorden.** Type 90 (General) bevat óók
-gewone grootboekrekeningen. Selecteer daarom alleen de rekeningen waarvan de `Description`
-(case-insensitive) een van deze trefwoorden bevat:
+**Stap 1b, beoordeel álle balansrekeningen uit die set en gebruik omschrijving-trefwoorden
+alleen om te prioriteren.** Type 90 (General) bevat óók gewone grootboekrekeningen, maar een
+naam is geen classificatie: filter dus niets weg op naam. Neem alle rekeningen met
+`BalanceType = 'B'` uit stap 1a mee in de saldocontrole van stap 2, en markeer de rekeningen
+waarvan de `Description` (case-insensitive) een van deze trefwoorden bevat als waarschijnlijke
+tussenrekening, die komen bovenaan het rapport:
 
 `tussenrekening`, `tussenrek`, `kruispost`, `uitzoek`, `vraagpost`, `te ontvangen`,
 `te betalen`, `nog te`, `psp`, `mollie`, `stripe`, `paypal`, `adyen`, `buckaroo`, `betaalprovider`,
 `incasso`, `uitgestelde`, `overloop`, `transitoria`, `clearing`, `suspense`, `interim`,
 `wip`, `onderhanden`.
 
-Zo vind je tussenrekeningen ongeacht hun nummer en ongeacht welke PSP de klant gebruikt.
-Twijfel je of een Type 90-rekening een tussenrekening is? Toon hem aan de gebruiker en laat het
-bevestigen, de trefwoordlijst is een zeef, geen absolute waarheid.
+Een rekening met saldo die niet op de lijst staat, toon je ook, als "controleer of dit een
+tussenrekening is". Laat de gebruiker bevestigen welke rekeningen op nul horen te staan: de
+trefwoordlijst is een hulpmiddel, geen classificatie.
 
-**Let op de limiet van 60 records.** `read_operation` geeft maximaal 60 rijen per call. Een
-groot rekeningschema kan meer dan 60 rekeningen met Type 32 of 90 hebben, en dan mis je
-kandidaten zonder dat je het merkt. Krijg je precies 60 rijen terug, splits de call dan per
-Type en beoordeel of je nog steeds tegen de limiet aanloopt.
+**Let op de limiet van 60 records per pagina.** Een groot rekeningschema kan meer dan 60
+rekeningen met Type 32 of 90 hebben. Staat er een `next_page.page_token` of een
+`truncation_warning` in de respons, blader dan door met `page_token` tot de lijst compleet is.
 
 **Stap 2, controleer het saldo per gevonden rekening.** Gebruik de `Code`-waarden uit stap 1,
 niet een aangenomen bereik. Via ReportingBalance (aanbevolen, altijd actueel):
@@ -100,9 +111,10 @@ niet een aangenomen bereik. Via ReportingBalance (aanbevolen, altijd actueel):
 {
   "service": "Financial",
   "entity": "ReportingBalance",
+  "division": {division},
   "filters": {
     "GLAccountCode": "<code uit stap 1>",
-    "ReportingYear": "<jaar>"
+    "ReportingYear": <jaar>
   },
   "select": "GLAccountCode,GLAccountDescription,ReportingPeriod,Amount,Type"
 }
@@ -116,8 +128,8 @@ openingsbalans-periode / het beginsaldo), anders mis je een saldo dat uit een vo
 is meegenomen.
 
 **Uitzondering**: rekeningen voor uitgestelde kosten/omzet mogen bewust een saldo hebben bij
-doorlopende contracten. Herken die aan trefwoorden als `uitgesteld`, `overloop` of `transitoria`
-in de omschrijving (niet aan een vast nummer) en markeer ze als "controle" in plaats van "fout".
+doorlopende contracten. Wijst de omschrijving daarop (`uitgesteld`, `overloop`, `transitoria`),
+markeer ze dan als "controle" in plaats van "fout" en laat de gebruiker het bevestigen.
 
 **Via analyze_data (als alternatief, check eerst sync-status)**, geef ook hier de dynamisch
 gevonden codes mee in plaats van een bereik:
@@ -126,7 +138,7 @@ gevonden codes mee in plaats van een bereik:
 
 ```json
 {
-  "division": "<administratiecode>",
+  "division": {division},
   "query": {
     "table": "Financial/TransactionLines",
     "select": ["GLAccountCode", "GLAccountDescription"],
@@ -153,8 +165,9 @@ Bij status `syncing` geeft analyze_data incomplete data, val terug op ReportingB
 
 ### Tier-gate: op Essentials vervalt een deel van deze skill
 
-`analyze_data` en `list_available_tables` bestaan alleen op Trial en Analytics. Op Essentials
-(tier 2) zijn ze er niet, en dan vallen de categorieën 2, 3 en 4 hieronder weg: die draaien
+`analyze_data` en `list_available_tables` bestaan alleen op Trial en Analytics, en analyse kan
+per administratie uitstaan (`ADMINISTRATION_TIER_RESTRICTED`). Op Essentials (tier 2) of bij een
+administratie zonder analyse vallen de categorieën 2, 3 en 4 hieronder weg: die draaien
 uitsluitend op analyze_data. Sla ze niet stil over, maar zeg tegen de gebruiker welke controles
 je wel en niet hebt kunnen doen, en gebruik voor de rest de REST-route:
 
@@ -165,8 +178,9 @@ je wel en niet hebt kunnen doen, en gebruik voor de rest de REST-route:
   analyze_data-route en werkt alleen rekening voor rekening, niet administratie-breed.
 - **Categorie 3 (dubbele boekingen)** en **categorie 4 (rekeningen met weinig boekingen)** zijn
   op Essentials niet betrouwbaar te doen: die vergen een aggregatie over alle boekingsregels van
-  een boekjaar, en `read_operation` levert er maximaal 60 per call. Meld dat, en noem de
-  Analytics-tier als de route die dit wel mogelijk maakt.
+  een boekjaar, en `read_operation` levert er maximaal 60 per pagina. Meld dat, en noem de
+  Analytics-tier als de route die dit wel mogelijk maakt (bij een administratie met analyse uit:
+  de eigenaar zet het aan, niets upgraden).
 
 ### 2. Afwijkende bedragen (outlier detectie)
 
@@ -177,7 +191,7 @@ Een factuur van € 50.000 op een rekening waar normaal € 500-facturen staan, 
 
 ```json
 {
-  "division": "<administratiecode>",
+  "division": {division},
   "query": {
     "table": "Financial/TransactionLines",
     "select": ["GLAccountCode", "GLAccountDescription"],
@@ -189,7 +203,7 @@ Een factuur van € 50.000 op een rekening waar normaal € 500-facturen staan, 
     ],
     "groupBy": ["GLAccountCode", "GLAccountDescription"],
     "filters": [
-      { "column": "FinancialYear", "operator": "=", "value": "<jaar>" }
+      { "column": "FinancialYear", "operator": "=", "value": <jaar> }
     ]
   }
 }
@@ -216,23 +230,32 @@ Haal daarna de specifieke boekingen op voor nader onderzoek.
 
 Laat de database het zware werk doen in plaats van 5000 ruwe regels op te halen en met het oog
 te vergelijken, want bij grotere administraties valt data buiten zo'n limiet weg (stille misser).
-Aggregeer server-side op relatie + bedrag + datum:
+Aggregeer server-side op relatie + bedrag + datum, en alleen over de regels op de
+crediteurenrekeningen (`GLAccount.Type = 22`). Zo telt elke factuur één keer; zonder die
+beperking leveren gewone boekingen met meerdere gelijke regels (zelfde relatie, datum en bedrag
+op omzet- of btw-regels) valse dubbelen op. Draai dezelfde query daarna met `t1.Type = 20` voor
+de verkoopkant.
 
 **Tool: `analyze_data`**
 
 ```json
 {
-  "division": "<administratiecode>",
+  "division": {division},
   "query": {
     "table": "Financial/TransactionLines",
+    "joins": [{
+      "table": "Financial/GLAccounts", "type": "INNER",
+      "on": { "leftColumn": "GLAccountCode", "rightColumn": "Code" }
+    }],
     "select": ["AccountName", "AmountDC", "Date"],
     "aggregations": [
-      { "function": "COUNT", "column": "ID", "alias": "Aantal" }
+      { "function": "COUNT_DISTINCT", "column": "EntryNumber", "alias": "Aantal" }
     ],
     "groupBy": ["AccountName", "AmountDC", "Date"],
     "orderBy": [{ "column": "Aantal", "direction": "DESC" }],
     "filters": [
-      { "column": "FinancialYear", "operator": "=", "value": "<jaar>" }
+      { "column": "t1.Type", "operator": "=", "value": 22 },
+      { "column": "FinancialYear", "operator": "=", "value": <jaar> }
     ],
     "limit": 200
   }
@@ -261,7 +284,7 @@ rekeningkeuze:
 
 ```json
 {
-  "division": "<administratiecode>",
+  "division": {division},
   "query": {
     "table": "Financial/TransactionLines",
     "select": ["GLAccountCode", "GLAccountDescription"],
@@ -271,7 +294,7 @@ rekeningkeuze:
     ],
     "groupBy": ["GLAccountCode", "GLAccountDescription"],
     "filters": [
-      { "column": "FinancialYear", "operator": "=", "value": "<jaar>" }
+      { "column": "FinancialYear", "operator": "=", "value": <jaar> }
     ],
     "orderBy": [{ "column": "Aantal_Boekingen", "direction": "ASC" }]
   }
@@ -306,26 +329,26 @@ Stand per [datum]
 
 Gecontroleerd: X boekingsregels over Y periodes
 
-❌ Tussenrekeningen met saldo:
+[KRITIEK] Tussenrekeningen met saldo:
    • <code> Kruisposten:                   € 498,40  (2 openstaande regels)
    • <code> Kruisposten liquide middelen:  €  31,29  (1 regel)
 
-⚠️ Tussenrekeningen met bewust saldo:
+[CONTROLE] Tussenrekeningen met bewust saldo:
    • <code> Uitgestelde kosten:            € 7.073,51  (doorlopende contracten)
    • <code> Uitgestelde omzet:             € 5.483,20  (doorlopende contracten)
-   ✅ <code> Incasso te ontvangen:         € 0,00
+   [OK] <code> Incasso te ontvangen:      € 0,00
 
-⚠️ Afwijkende bedragen:
+[LET OP] Afwijkende bedragen:
    • <rek> Kantoorkosten:  € 8.500 op 15-jan (gemiddelde op deze rekening € 340)
      → Boeking #<nr>, omschrijving: "Nieuwe laptops"
      → Mogelijk: Investering i.p.v. kosten? Controleer activering.
 
-⚠️ Potentiële dubbelen:
+[LET OP] Potentiële dubbelen:
    • Leverancier X, € 1.250,00 op 10-jan en 12-jan
      → Factuurnr verschilt (F-001 vs F-002) → waarschijnlijk geen dubbel
 
-✅ Balans-plausibiliteit: geen onlogische saldi gevonden
-✅ Ongebruikelijke rekeningen: 3 rekeningen met 1 boeking
+[OK] Balans-plausibiliteit: geen onlogische saldi gevonden
+[INFO] Ongebruikelijke rekeningen: 3 rekeningen met 1 boeking
    → <rek> Kosten Servers/Hosting: € 455,48, controleer classificatie
 
 Samenvatting:
@@ -341,16 +364,17 @@ minder, zie de tier-gate hierboven.
 
 | Verwachting | Correct | Toelichting |
 |----------------|---------|-------------|
-| GLAccounts Type [20, 22, 24] voor tussenrekeningen | Type [32, 90] + filter op omschrijving-trefwoorden | Type 20=Debiteuren, 22=Crediteuren, 24=VAT, dit zijn GEEN tussenrekeningen |
-| Tussenrekeningen via vast codebereik (1050-1099 e.d.) | GLAccounts op Type + trefwoord → codes uit de response in de saldo-query | Codebereiken verschillen per administratie |
+| GLAccounts Type [20, 22, 24] voor tussenrekeningen | Type [32, 90], alle balansrekeningen met saldo; trefwoorden alleen om te prioriteren | Type 20=Debiteuren, 22=Crediteuren, 24=VAT, dit zijn GEEN tussenrekeningen |
+| Tussenrekeningen via vast codebereik (1050-1099 e.d.) of op naam wegfilteren | GLAccounts op Type → codes uit de response in de saldo-query | Codebereiken verschillen per administratie |
 | Hardcoded GLAccountCodes | Altijd eerst GLAccounts opzoeken | Rekeningnummers variëren per administratie |
 | Outlier = MAX > 10× gemiddelde, of > 3× stdev | Absolute-bedragdrempel per rekening | De DSL kent geen STDDEV, en bij een gemiddelde rond nul markeert de ratio-regel bijna alles onterecht |
-| Dubbelen: 5000 regels ophalen en met het oog vergelijken | Server-side GROUP BY relatie+bedrag+datum, aflopend sorteren op de telling | De DSL heeft geen HAVING; COUNT aflopend sorteren zet elk dubbel bovenaan |
+| Dubbelen: 5000 regels ophalen en met het oog vergelijken | Server-side GROUP BY relatie+bedrag+datum op de crediteuren- of debiteurenregels (`t1.Type` 22 of 20), aflopend sorteren op de telling | De DSL heeft geen HAVING; COUNT aflopend sorteren zet elk dubbel bovenaan |
 | SUM over een afgesloten boekjaar geeft de mutaties | Sluit `t0.Type = 310` uit | De jaarafsluiting boekt elke resultatenrekening van dat jaar tegen zichzelf weg |
 | analyze_data SUM = saldo | analyze_data SUM = netto mutaties | Voor actueel saldo: ReportingBalance (openingsbalans + mutaties) |
 | analyze_data altijd actueel | analyze_data kan status 'syncing' hebben | Check list_available_tables, val terug op ReportingBalance |
 | analyze_data beschikbaar op elke tier | Alleen op Trial en Analytics | Op Essentials vervallen categorie 2, 3 en 4 |
-| `read_operation` levert onbeperkt records | Maximaal 60 per call | Precies 60 rijen betekent: waarschijnlijk afgekapt, splits de call op |
+| `read_operation` levert onbeperkt records | Maximaal 60 per pagina | Blader met `page_token` zolang er een `next_page` is |
+| `division` weglaten | Altijd expliciet meesturen | De server kan niet zien uit welk gesprek een aanroep komt |
 | service: "Financial", entity: "TransactionLines" | service: "Financialtransaction", entity: "TransactionLines" | TransactionLines zit in de Financialtransaction-service (bij gebruik via `read_operation`) |
 
 ## Communicatie

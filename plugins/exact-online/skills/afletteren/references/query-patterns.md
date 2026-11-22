@@ -1,12 +1,12 @@
 # Query Patronen voor Afletteren
 
 Aanvulling op SKILL.md. De discovery-, scan- en MatchSets-queries staan daar; dit bestand bevat
-alleen wat er niet in staat: de losse BankEntryLines-lookup en de analyze_data-varianten.
+alleen wat er niet in staat: de losse BankEntryLines-lookup en de analyze_data-varianten. Stuur bij
+elke aanroep `division` mee.
 
 ## BankEntryLines opzoeken per entrynummer
 
-Handig wanneer je van één bankboeking de losse regels nodig hebt in plaats van de
-TransactionLines-selectie uit SKILL.md stap 1.3.
+Handig wanneer je van één bankboeking de losse regels nodig hebt.
 
 **Tool: `read_operation`**
 
@@ -14,17 +14,24 @@ TransactionLines-selectie uit SKILL.md stap 1.3.
 {
   "service": "Financialtransaction",
   "entity": "BankEntryLines",
+  "division": 123456,
   "filters": {"EntryNumber": "{entrynummer}"},
   "select": "ID,EntryNumber,Date,Description,AmountDC,GLAccountCode,AccountName"
 }
 ```
 
-Let op: voor MatchSets heb je het `TransactionLine ID` nodig, niet het `BankEntryLine ID`. Ze
-kunnen toevallig gelijk zijn, maar daar mag je niet op rekenen.
+Let op: met `line_type: "TransactionLine"` heb je het ID uit `Financialtransaction/TransactionLines`
+nodig, niet het `BankEntryLine`-ID. Ze kunnen toevallig gelijk zijn, maar daar mag je niet op
+rekenen. Gebruik je een `BankEntryLine`-ID, geef dan ook `line_type: "BankEntryLine"` mee.
 
 ## analyze_data-varianten
 
-`analyze_data` is beschikbaar op Trial en Analytics, niet op Essentials. Voordelen boven
+`analyze_data` is beschikbaar op Trial en Analytics, niet op Essentials, en alleen als analyse
+voor de gekozen administratie aanstaat. Krijg je `ADMINISTRATION_TIER_RESTRICTED`, een melding dat
+de tabel niet gesynchroniseerd is of een sync-waarschuwing, val dan terug op de
+`read_operation`-queries uit SKILL.md met paginatie. `Read/ReceivablesList` en `Read/PayablesList`
+staan niet in de analyse-database: de lijst van ongekoppeld geld komt altijd uit `read_operation`.
+De queries hieronder zijn dus een versneller voor de scan, geen vervanging. Voordelen boven
 `read_operation`: OR-condities in één query, JOINs voor cross-referencing, en veel sneller op
 grote datasets. De DSL gaat altijd onder een `query`-wrapper. Ondersteunde aggregaties: SUM,
 COUNT, AVG, MIN, MAX, COUNT_DISTINCT.
@@ -38,6 +45,7 @@ client-side, net als bij `read_operation`.
 
 ```json
 {
+  "division": 123456,
   "query": {
     "table": "Financial/TransactionLines",
     "filters": [
@@ -59,6 +67,7 @@ Filter de resultaten client-side op een lege `OffsetID`.
 
 ```json
 {
+  "division": 123456,
   "query": {
     "table": "Financial/TransactionLines",
     "filters": [
@@ -75,17 +84,18 @@ Filter de resultaten client-side op een lege `OffsetID`.
 
 Filter de resultaten client-side op een lege `InvoiceNumber`.
 
-### Query: Kruisposten
+### Query: Tussenrekeningregels
 
 **Tool: `analyze_data`**
 
 ```json
 {
+  "division": 123456,
   "query": {
     "table": "Financial/TransactionLines",
     "filters": [
       {"column": "JournalCode", "operator": "=", "value": "{bankdagboek}"},
-      {"column": "GLAccountCode", "operator": "=", "value": "{kruispostenCode}"},
+      {"column": "GLAccountCode", "operator": "=", "value": "{tussenrekeningCode}"},
       {"column": "FinancialYear", "operator": "=", "value": "{jaar}"}
     ],
     "select": ["EntryNumber", "Date", "Description", "AmountDC", "GLAccountCode"],
@@ -102,6 +112,7 @@ Filter de resultaten client-side op een lege `InvoiceNumber`.
 
 ```json
 {
+  "division": 123456,
   "query": {
     "table": "Financial/TransactionLines",
     "filters": [

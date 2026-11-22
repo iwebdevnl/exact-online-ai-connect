@@ -20,7 +20,7 @@ The last command signs you in. Full documentation and the client compatibility m
 |---|---|
 | MCP server | One hosted HTTP server (`.mcp.json`), OAuth in the browser |
 | Commands | 4 slash commands, prefixed `exact-` |
-| Skills | 10 skills that load automatically when the question matches |
+| Skills | 13 skills that load automatically when the question matches |
 
 The plugin ships `defaultEnabled: false`, so it stays off until you enable it. That is deliberate:
 the MCP server is a paid subscription and the tools reach your live administration.
@@ -44,14 +44,17 @@ All skill content is in Dutch, matching the accounting vocabulary of Exact Onlin
 
 | Skill | Loads for |
 |---|---|
+| `afletteren` | Matching open items: receivables, payables, suspense accounts, PSP payouts |
+| `betaalvoorstel` | Which supplier invoices to pay this week, optional SEPA payment file |
+| `boekingsvoorstellen` | Reviewing and booking open purchase proposals (Scan & Herken, Peppol/UBL) |
 | `btw-aangifte-assistent` | Checking or preparing a VAT return, ICP |
-| `cashflow-analyse` | Cash flow statement, working capital KPIs, Excel deliverable |
+| `cashflow-analyse` | Historical cash flow statement and working capital KPIs as an Excel workbook |
 | `creditcard-aflettering` | Processing a credit card or PSP statement end to end |
 | `debiteurenbeheer` | Chasing receivables, escalation, reminder drafts |
-| `exact-afletter-logica` | Finding and matching unreconciled entries |
 | `grootboek-anomalie-detectie` | Bookkeeping quality checks, suspense accounts, duplicates |
-| `management-informatie` | Commercial steering information, dashboards, KPIs |
-| `periodeafsluiting` | Preparing a month or quarter close |
+| `liquiditeitsprognose` | Interactive cash flow and liquidity dashboard with scenarios |
+| `maandafsluiting` | Month or quarter close checklist, optional close dashboard |
+| `management-informatie` | Commercial steering information and KPIs |
 | `reporting` | Which tool or endpoint to use for a given question |
 | `resultatenrekening-analyse` | A formal profit and loss statement (BW2 Titel 9) |
 

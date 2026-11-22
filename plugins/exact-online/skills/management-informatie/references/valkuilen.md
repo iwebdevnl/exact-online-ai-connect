@@ -7,7 +7,7 @@
 | Alleen filteren op `BalanceType = 'W'` | Voeg altijd de `t1.Type`-selectie toe | Zonder `Type` tel je de hele resultatenrekening op en meng je omzet met kosten |
 | Meerdere boekjaren zonder extra filter | Voeg `t0.Type != 310` toe | De jaarafsluiting boekt elke W&V-rekening van een afgesloten jaar tegen zichzelf terug, dat jaar komt anders op ongeveer nul uit |
 | GLAccounts filteren op `Classification` | Gebruik `BalanceType` (W of B) | Het veld `Classification` bestaat niet in de GLAccounts entity |
-| `service: "Financial"` voor TransactionLines | In `read_operation`: `service: "FinancialTransaction"` | In `analyze_data` is het gewoon `Financial/TransactionLines` als table |
+| `service: "Financial"` voor TransactionLines | In `read_operation`: `service: "Financialtransaction"` | In `analyze_data` is het gewoon `Financial/TransactionLines` als table |
 | JOIN op `GLAccount` = `ID` | JOIN op `GLAccountCode` = `Code` | Dit is de gedocumenteerde sleutel voor de JOIN tussen TransactionLines en GLAccounts |
 | ReportingBalance Amount = saldo | Amount = mutatie van die periode | Laat `ReportingPeriod` weg voor cumulatief YTD |
 | Omzet Amount = positief | Omzet Amount = negatief (credit) | ABS() nodig voor weergave, kosten zijn positief. In `analyze_data` kan `sign: -1` op de aggregatie dit direct omdraaien |
@@ -15,3 +15,5 @@
 | CostCenters altijd beschikbaar | CostCenters zijn optioneel | Niet elke administratie gebruikt kostenplaatsen |
 | Banksaldo via codes 1000-1099 | Haal de liquide rekeningen op via `GLAccount.Type` in {10, 12, 14, 16} | Een codebereik mist rekeningen buiten het bereik en vergelijkt bovendien als tekst: `"10001"` en `"1050A"` vallen binnen `$gte: "1000"` / `$lte: "1099"` |
 | `skip` gebruiken op een Bulk-endpoint | Pagineer met `page_token` uit `next_page.page_token` | Bulk-endpoints pagineren alleen via een cursor en geven een fout op `skip` |
+| `analyze_data` op `Financial/ReportingBalance` | `read_operation` op ReportingBalance, of `analyze_data` op TransactionLines | De analyse-kopie van ReportingBalance kan verwerkte periodes dubbel tellen; het REST-endpoint zelf klopt |
+| `division` weglaten | Altijd expliciet meesturen | De server kan niet zien uit welk gesprek een aanroep komt |

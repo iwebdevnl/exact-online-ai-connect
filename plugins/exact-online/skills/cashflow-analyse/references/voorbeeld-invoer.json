@@ -1,5 +1,5 @@
 {
-  "_comment": "Voorbeeld-invoer voor ${CLAUDE_PLUGIN_ROOT}/skills/cashflow-analyse/scripts/build_cashflow_workbook.py. Lever uitsluitend de ruwe mutatie per rekeningtype per maand aan; het script en de Excel-formules doen alle berekeningen. 'type' is het Exact Online GLAccount.Type (string). 'mutatie' is AmountDC (debet positief, credit negatief). De optionele velden open_*_totaal en voorraad_eindstand verbeteren de KPI's; debiteuren/crediteuren-lijsten vullen de ouderdomstabbladen.",
+  "_comment": "Voorbeeld-invoer voor scripts/build_cashflow_workbook.py. Lever uitsluitend de ruwe mutatie per rekeningtype per maand aan; het script en de Excel-formules doen alle berekeningen. 'type' is het Exact Online GLAccount.Type (string). 'mutatie' is AmountDC (debet positief, credit negatief). De optionele velden open_*_totaal en voorraad_eindstand verbeteren de KPI's; debiteuren/crediteuren-lijsten vullen de ouderdomstabbladen.",
   "bedrijf": "Voorbeeld BV",
   "administratie": "123",
   "valuta": "EUR",

@@ -5,7 +5,7 @@ secties weg waarvoor geen data is opgehaald, verzin nooit rijen.
 
 ```
 Management Informatie, [Maand/Kwartaal] [Jaar]
-Stand per [datum], real-time uit Exact Online (analyze_data)
+Stand per [datum], uit de analyse van Exact Online (periodiek gesynchroniseerd)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 RESULTATENREKENING (YTD t/m [periode])

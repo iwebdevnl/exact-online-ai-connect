@@ -4,9 +4,11 @@ description: >
   Deze skill moet gebruikt worden wanneer de gebruiker een kasstroomoverzicht of cashflow-analyse
   uit Exact Online wil, volgens de directe en de indirecte methode, met werkkapitaal-KPI's
   (DSO, DPO, DIO, kasconversiecyclus), vrije kasstroom en een beknopte vooruitblik, uitgeleverd
-  als Excel-werkmap. Triggers: 'cashflow-analyse', 'kasstroomoverzicht', 'directe methode',
-  'indirecte methode', 'operationele kasstroom', 'vrije kasstroom', 'waar ging ons geld heen',
-  'liquiditeitsanalyse'.
+  als Excel-werkmap. Kijkt terug over afgelopen periodes. Triggers: 'cashflow-analyse',
+  'kasstroomoverzicht', 'directe methode', 'indirecte methode', 'operationele kasstroom',
+  'vrije kasstroom', 'waar ging ons geld heen', 'kasstroom in Excel'. Niet voor een
+  vooruitkijkende liquiditeitsprognose of een cashflow-dashboard (skill liquiditeitsprognose),
+  en niet voor een betaalvoorstel (skill betaalvoorstel).
 ---
 
 # Cashflow-analyse, generiek kasstroomoverzicht (directe + indirecte methode)
@@ -48,8 +50,14 @@ Een toename van een actief (debet, +AmountDC) kost geld (−). Een toename van e
 ## Werkwijze
 
 ### Stap 0, verbinden en scope bepalen
-1. Roep `get_started` aan (regelt inlog en administratiekeuze).
-2. Vraag de gebruiker (of leid af): welk jaar/periode, en welke granulariteit (per maand is
+1. Roep `get_started` aan (regelt inlog en administratiekeuze). Bij meer dan één administratie
+   laat je de gebruiker kiezen (`get_divisions` of `list_administrations`). Stuur daarna bij
+   elke `read_operation` en `analyze_data` het administratienummer expliciet mee in `division`
+   (een getal), ook als je het eerder al gebruikte.
+2. Lees in de `get_started`-respons het abonnement af: stap 2 met `analyze_data` werkt alleen op
+   Trial of Analytics en als analyse voor deze administratie aanstaat. Anders volg je de
+   terugval onder stap 2.
+3. Vraag de gebruiker (of leid af): welk jaar/periode, en welke granulariteit (per maand is
    standaard). Vraag of er meerdere jaren vergeleken moeten worden.
 
 ### Stap 1, liquide rekeningen en beginsaldo
@@ -66,38 +74,56 @@ op Essentials bestaat `analyze_data` niet.
 
 ```json
 {
+  "division": {division},
   "query": {
     "table": "Financial/TransactionLines",
     "joins": [{
       "table": "Financial/GLAccounts", "type": "INNER",
-      "on": {"leftColumn": "GLAccount", "rightColumn": "ID"},
+      "on": {"leftColumn": "GLAccountCode", "rightColumn": "Code"},
       "select": ["Type", "TypeDescription", "BalanceType"]
     }],
     "aggregations": [{"function": "SUM", "column": "AmountDC", "alias": "Mutatie"}],
     "groupBy": ["t1.Type", "t1.TypeDescription", "t1.BalanceType"],
     "dateGroupBy": [{"column": "Date", "part": "MONTH", "alias": "Maand"}],
-    "filters": [{"column": "FinancialYear", "operator": "=", "value": <jaar>}],
+    "filters": [
+      {"column": "FinancialYear", "operator": "=", "value": <jaar>},
+      {"column": "t0.Type", "operator": "!=", "value": 310}
+    ],
     "limit": 1000
   }
 }
 ```
 
 Vul `<jaar>` in met het boekjaar dat je analyseert (bepaald in stap 0). Gebruik nooit een vast
-jaartal uit dit voorbeeld.
+jaartal uit dit voorbeeld. `t0.Type != 310` sluit de jaarafsluitingsboeking uit: die boekt in een
+afgesloten jaar alle W&V-rekeningen tegen de winstreserve weg, waardoor het resultaat op ongeveer
+nul uitkomt en als mutatie in het eigen vermogen (Type 52) verschijnt. De boeking is zelf in
+evenwicht, dus de double-entry-check blijft gelden.
 
 Controleer: de som van `Mutatie` over alle rijen van een periode moet **0** zijn (double-entry).
 Wijkt het af, meld dat en stop, de data is dan onvolledig gesynchroniseerd.
 
-Zonder Analytics- of Trial-tier: gebruik `read_operation` op `Financial/ReportingBalance` per
-periode en map elke `GLAccountCode` naar zijn `Type` via `Financial/GLAccounts` (haal de
-rekeningen één keer op).
+Zonder Analytics- of Trial-tier, of als analyse voor deze administratie uitstaat: gebruik
+`read_operation` op service `Financial`, entity `ReportingBalance`, met filters `ReportingYear`
+en `ReportingPeriod` per periode, select `GLAccountCode,ReportingPeriod,Amount,Type`. Map elke
+`GLAccountCode` naar zijn `Type` via `Financial/GLAccounts` (select `Code,Type,BalanceType`, haal
+de rekeningen één keer op). Beide leveren maximaal 60 rijen per pagina: blader met de
+`page_token` uit `next_page.page_token` tot er geen vervolgpagina meer is. Komt de som van
+de W-rekeningen in een afgesloten boekjaar op ongeveer nul uit, dan zit de jaarafsluiting in de
+cijfers: meld dat, want de indirecte methode start dan bij een resultaat van nul. Gebruik niet `analyze_data` op `Financial/ReportingBalance`: de analyse-kopie van
+die tabel kan verwerkte periodes dubbel tellen.
 
 ### Stap 3, openstaande posten (voor KPI's en vooruitblik)
-Beide via `read_operation`. Let op: deze endpoints leveren maximaal 60 records per aanroep;
-pagineer met de `page_token` uit `next_page.page_token` tot de lijst compleet is.
-- Debiteuren: `Bulk` / `Cashflow/Receivables`, `Status [20,30]`, select
+Beide via `read_operation` (werkt op elk abonnement). Bulk-endpoints eisen een `select` en
+leveren tot 1000 records per pagina; pagineer met de `page_token` uit `next_page.page_token`
+tot de lijst compleet is (`skip` werkt daar niet).
+- Debiteuren: service `Bulk`, entity `Cashflow/Receivables`, filter `Status: [20, 30]`, select
   `AccountName,AmountDC,DueDate,InvoiceNumber,InvoiceDate`. **AmountDC is negatief, gebruik ABS().**
-- Crediteuren: `Bulk` / `Cashflow/Payments`, `Status [20,30]` (Payables heet *Payments*).
+- Crediteuren: service `Bulk`, entity `Cashflow/Payments`, filter `Status: [20, 30]`, select
+  `AccountName,AmountDC,DueDate,InvoiceNumber,InvoiceDate` (Payables heet *Payments*).
+- Ontvangen geld dat nog niet aan een factuur hangt, staat niet in Cashflow/Receivables maar in
+  `Read/ReceivablesList` met `InvoiceNumber = 0`. Neem het mee als je de debiteurenstand
+  aansluit, anders lijkt de stand hoger dan hij is.
 
 ### Stap 4, classificeren en beide methoden opbouwen
 Map elk `Type` naar een kasstroomcategorie volgens `references/rekeningtype-classificatie.md`.
@@ -117,13 +143,20 @@ Kernpunten:
 ### Stap 5, Excel-werkmap genereren
 Schrijf de opgehaalde data naar een JSON-invoerbestand en draai de generator.
 
-De generator gebruikt `openpyxl`. Controleer dat de module beschikbaar is voordat je hem draait
-(`python3 -c "import openpyxl"`); ontbreekt hij, meld dat aan de gebruiker en laat hem
-`pip install openpyxl` draaien, anders stopt stap 5 op een ImportError.
+Dit vereist codeuitvoering. De generator gebruikt `openpyxl`. Controleer dat de module
+beschikbaar is voordat je hem draait (`python3 -c "import openpyxl"`); ontbreekt hij, meld dat
+aan de gebruiker en laat hem `pip install openpyxl` draaien, anders stopt stap 5 op een
+ImportError.
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/cashflow-analyse/scripts/build_cashflow_workbook.py" invoer.json uitvoer.xlsx
+python3 "${CLAUDE_SKILL_DIR}/scripts/build_cashflow_workbook.py" invoer.json uitvoer.xlsx
 ```
+
+**Terugval zonder codeuitvoering.** Kan de omgeving geen Python draaien, lever het
+kasstroomoverzicht dan als tabellen in het antwoord: indirecte methode, directe methode, de
+aansluitcontrole en de KPI's, met dezelfde Type-classificatie uit
+`references/rekeningtype-classificatie.md`. Zeg erbij dat de Excel-werkmap in deze omgeving niet
+gemaakt kon worden.
 
 De generator zet de ruwe matrix op een **Brondata**-tab en een **Classificatie**-tab, en bouwt
 alle overzichten met **SUMIFS-formules** daarop. Zo is elk getal herleidbaar en herrekent de
@@ -140,7 +173,8 @@ Klopt de aansluiting niet, meld dat en ga niet verder met interpreteren, dan is 
 matrix onvolledig.
 
 ### Stap 6, beknopte vooruitblik
-Houd dit licht (een gedetailleerde 13-weeks prognose is een aparte, diepere exercitie):
+Houd dit licht (een gedetailleerde 13-weeks prognose of een liquiditeitsdashboard hoort bij de
+skill liquiditeitsprognose):
 - Neem de gemiddelde operationele maandkasstroom van de laatste 3 tot 6 maanden als run-rate.
 - Tel de zekere posten erbij: openstaande debiteuren op vervaldatum (inkomend) en crediteuren
   op vervaldatum (uitgaand), de komende circa 3 maanden.

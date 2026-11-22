@@ -5,7 +5,7 @@ zelf (OpeningBalance bepalen, verrekening vorig overzicht) staan in SKILL.md Fas
 
 ## BankEntry aanmaken
 
-### ⛔ Saldovalidatie faalt
+### Saldovalidatie faalt
 
 Exact Online valideert: `OpeningBalance + som(BankEntryLines) = ClosingBalance`.
 
@@ -14,7 +14,7 @@ Exact Online valideert: `OpeningBalance + som(BankEntryLines) = ClosingBalance`.
 betalingen en koersopslagen negatief zijn en dat de verrekening van het vorige overzicht in
 `OpeningBalanceFC` zit en niet als losse regel.
 
-### ⛔ BankEntryLines zijn niet verwijderbaar of wijzigbaar na POST
+### BankEntryLines zijn niet verwijderbaar of wijzigbaar na POST
 
 Eenmaal aangemaakt kan een BankEntryLine niet worden verwijderd of gewijzigd
 (`DELETE not supported`, `PUT not supported`). Fouten herstellen via:
@@ -27,15 +27,16 @@ Eenmaal aangemaakt kan een BankEntryLine niet worden verwijderd of gewijzigd
 
 ```json
 {
-  "service": "Financialtransaction", "entity": "BankEntries",
+  "service": "Financialtransaction", "entity": "BankEntries", "division": {division},
   "operation": "DELETE",
   "confirmed": true,
   "id": "{EntryID}"
 }
 ```
+Ook hier eerst zonder `confirmed` (preview) en pas na akkoord van de gebruiker met `confirmed: true`.
 Alleen mogelijk als Status = 20 (open). Na verwerking (Status = 50) niet meer mogelijk.
 
-### ⛔ Account verplicht bij GLAccount type 22 (crediteuren)
+### Account verplicht bij GLAccount type 22 (crediteuren)
 
 BankEntryLines op een crediteurenrekening (GLAccount.Type = 22) vereisen altijd een `Account`
 (leverancier GUID). Zonder Account boekt Exact de regel wel, maar zonder relatiekoppeling, en
@@ -45,12 +46,12 @@ mislukt het afletteren via MatchSets later.
 
 ## MatchSets
 
-### ⛔ TransactionLine ID is niet gelijk aan BankEntryLine ID
+### TransactionLine ID is niet gelijk aan BankEntryLine ID
 
 Gebruik voor MatchSets altijd het `TransactionLine ID` (via Financialtransaction/TransactionLines),
 niet het `BankEntryLine ID`. Ze hebben soms hetzelfde GUID maar dat is toeval.
 
-### ⛔ Periodegrens: factuur in afgesloten periode
+### Periodegrens: factuur in afgesloten periode
 
 **Fout**: `Betalingstermijn: GLAccount=<crediteuren> Account=X finyear=Y finperiod=Z Niet gevonden!`
 
@@ -60,7 +61,7 @@ Optie 2: Handmatig afletteren via Exact Online UI.
 Voorbeeld: een factuur uit een eerdere, al afgesloten periode kan niet zomaar worden afgeletterd
 tegen een bankregel in de huidige periode.
 
-### ⛔ MatchSets werkt alleen op type 20/22 rekeningen
+### MatchSets werkt alleen op type 20/22 rekeningen
 
 Alleen Debiteuren (type 20) en Crediteuren (type 22) kunnen via MatchSets worden afgeletterd.
 Koersverschillen- en kostenrekeningen (elk ander GLAccount.Type dan 20/22) kunnen niet worden
