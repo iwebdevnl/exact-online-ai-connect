@@ -10,7 +10,10 @@ altijd pas na zijn akkoord.
   Een ontvangst van 1.210,00 op debiteuren staat als `Amount = -1210.00`, het doelbedrag is dus
   1.210,00 aan open facturen.
 - **Kandidaten**: open facturen en creditnota's van dezelfde relatie (`AccountId`) in dezelfde
-  valuta.
+  valuta. Een post uit het memoriaal op de relatie telt mee: positief als factuur, negatief als
+  tegenpost (behandel hem als een creditnota). Of een post in vreemde valuta is zie je niet in de
+  lijst (`CurrencyCode` is daar altijd de administratievaluta) maar op de transactieregel, aan
+  `Currency` en `AmountFC`.
 - **Referentie**: het factuurnummer (`InvoiceNumber`) of `YourRef` van een kandidaat, gevonden in
   de `Description` van het ongekoppelde bedrag. Vergelijk zonder spaties en voorloopnullen.
 - **Marge**: de door de gebruiker gekozen afboekmarge (standaard 2,00).
@@ -57,7 +60,13 @@ Een kenmerk is een patroon van letters en cijfers zoals `KP-2026-092` of `INV-10
 van vijf of meer cijfers. Kale jaartallen (2025, 2026) tellen niet.
 
 Tussenrekeningregels zonder relatie mogen samen worden afgeletterd. Hebben de regels wél een
-relatie, dan moet die op alle regels gelijk zijn.
+relatie, dan moet die op alle regels gelijk zijn; een regel met relatie en een regel zonder gaan
+niet samen (`ACCOUNT_MISMATCH`).
+
+Het teken op een tussenrekening: geld dat via de bank binnenkomt staat credit (negatieve
+`AmountDC`), geld dat uitgaat debet. Omdat de API geen afletterstatus per grootboekregel geeft,
+kunnen er regels tussen zitten die al zijn afgeletterd; die vallen pas bij uitvoeren af
+(`RECONCILE_FAILED`, "Niet gevonden").
 
 ## Redenen in gewone taal
 

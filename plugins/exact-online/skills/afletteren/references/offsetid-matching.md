@@ -1,38 +1,41 @@
-# OffsetID Matching Logica
+# OffsetID en afletterstatus
 
-## Wat is OffsetID?
+Aanvulling op SKILL.md. Kort: `OffsetID` op een transactieregel is de tegenregel binnen dezelfde
+boeking. Het veld zegt niets over afletteren en verandert niet wanneer een post wordt afgeletterd.
+De afletterstatus lees je uit de open-postenlijst.
 
-OffsetID is een GUID-veld op `TransactionLines` dat een boekingsregel koppelt aan een tegenpost. De interpretatie verschilt per context: een gevulde OffsetID betekent NIET automatisch dat een post is afgeletterd.
+## Wat OffsetID wel is
 
-## Twee Soorten OffsetID
-
-### 1. Within-Entry OffsetID (NIET afgeletterd)
-
-Binnen een bankentry linkt de debiteurenregel naar de bankrekening-regel van **dezelfde boeking**. Dit is de standaard dubbelboeking-structuur en betekent NIET dat de betaling is gematcht met een factuur.
-
-```
-Bankentry 26200012:
-  [Bank]      (ID=cd036d1a, OffsetID=null)       ← bankzijde, altijd null
-  [Debiteuren](ID=a7212274, OffsetID=cd036d1a)   ← wijst naar Bank = WITHIN-ENTRY
-```
-
-### 2. Cross-Entry OffsetID (WEL afgeletterd)
-
-Na aflettering wijst de debiteurenregel van de verkoopfactuur naar de debiteurenregel van de bankentry (en omgekeerd). Dit is de echte reconciliatie.
+Binnen een bank- of kasboeking wijst de regel op de tegenrekening (debiteuren, crediteuren,
+tussenrekening, kosten) naar de regel op de bankrekening van dezelfde boeking. Dat is de gewone
+structuur van de dubbele boeking.
 
 ```
-Verkoopfactuur 26700001:
-  [Debiteuren](ID=b35c5e65, OffsetID=a7212274)   ← wijst naar bank-debiteurenregel = AFGELETTERD
-
-Bankentry 26200012:
-  [Debiteuren](ID=a7212274, OffsetID=b35c5e65)   ← wijst naar factuur-debiteurenregel = AFGELETTERD
+Bankboeking:
+  [Bank]        (ID=AAA, OffsetID=null)   <- bankzijde, altijd leeg
+  [Debiteuren]  (ID=BBB, OffsetID=AAA)    <- wijst naar de bankregel van dezelfde boeking
 ```
 
-## Methoden om Afletterstatus te Bepalen
+Een factuurregel op debiteuren of crediteuren (verkoop-, inkoop- of memoriaaldagboek) heeft een
+lege `OffsetID`.
 
-### Methode 1: de open-postenlijst (AANBEVOLEN)
+## Wat er bij afletteren verandert, en wat niet
 
-Meest betrouwbaar en eenvoudigst. Geen interpretatie van OffsetID nodig.
+| Regel | Voor afletteren | Na afletteren |
+|-------|-----------------|---------------|
+| Factuurregel op debiteuren of crediteuren | `OffsetID` leeg | `OffsetID` leeg, ongewijzigd |
+| Bankregel op debiteuren of crediteuren | `OffsetID` = bankregel van dezelfde boeking, `InvoiceNumber` leeg | `OffsetID` ongewijzigd, `InvoiceNumber` = nummer van de afgeletterde factuur |
+| Memoriaalregel op debiteuren of crediteuren | `OffsetID` leeg, `InvoiceNumber` = eigen boekstuknummer | ongewijzigd |
+| Regel op een tussenrekening | `OffsetID` zoals geboekt | ongewijzigd, aan de regel is niets te zien |
+| Open-postenlijst | post staat erin | post is weg, of toont het restant |
+
+Er bestaat dus geen `OffsetID` die van de factuur naar de betaling wijst. Een lege `OffsetID` op
+een factuurregel betekent niet "open", en een gevulde `OffsetID` op een bankregel betekent niet
+"afgeletterd".
+
+## Afletterstatus bepalen
+
+### Methode 1: de open-postenlijst (gebruik deze)
 
 **Tool: `read_operation`**
 
@@ -42,7 +45,7 @@ Meest betrouwbaar en eenvoudigst. Geen interpretatie van OffsetID nodig.
   "entity": "ReceivablesList",
   "division": 123456,
   "filters": {"InvoiceNumber": "{factuurnummer}"},
-  "select": "Id,AccountName,InvoiceNumber,Amount,Description,EntryNumber"
+  "select": "HID,AccountName,InvoiceNumber,Amount,Description,EntryNumber,JournalCode"
 }
 ```
 
@@ -50,146 +53,50 @@ Meest betrouwbaar en eenvoudigst. Geen interpretatie van OffsetID nodig.
 |----------|--------|
 | Geen rij | Volledig afgeletterd |
 | `Amount > 0` | Openstaand (niet of deels betaald) |
-| Rij met `InvoiceNumber = 0`, `Amount < 0` | Ongekoppeld geld van de relatie |
 
-Voor crediteuren: `Read/PayablesList`.
+Ongekoppeld geld van een relatie vind je met `{"InvoiceNumber": 0}` (eventueel samen met
+`"AccountId": "{guid}"`): rijen met `Amount < 0` en het bank- of kasdagboek in `JournalCode`. Voor
+crediteuren: `Read/PayablesList`, met dezelfde tekens.
 
-### Methode 2: OffsetID op Factuurzijde
+### Methode 2: InvoiceNumber op de bankregel (aanvullend)
 
-Controleer de debiteurenregel op het **verkoopdagboek**, NIET op het bankdagboek:
+Op een bank- of kasregel op debiteuren of crediteuren is `InvoiceNumber` leeg zolang de regel
+aan geen factuur hangt, en gevuld met het factuurnummer zodra hij is afgeletterd. Bruikbaar om te
+zien tegen welke factuur een betaling is weggeboekt. Een leeg nummer is geen bewijs dat de regel
+nog openstaat (hij kan tegen een andere post zonder factuurnummer zijn afgeletterd); kijk daarvoor
+in de open-postenlijst met `{"InvoiceNumber": 0}`.
 
-**Tool: `read_operation`**
+### Tussenrekeningen: geen status
 
-```json
-{
-  "service": "Financialtransaction",
-  "entity": "TransactionLines",
-  "division": 123456,
-  "filters": {
-    "JournalCode": "{verkoopdagboek}",
-    "GLAccountCode": "{debiteurenCode}",
-    "EntryNumber": "{boekstuknummer}"
-  },
-  "select": "ID,EntryNumber,AmountDC,OffsetID,AccountName"
-}
-```
+Voor een rekening met `Matching = true` die geen debiteuren- of crediteurenrekening is, geeft de
+API geen afletterstatus. Het enige signaal komt bij het uitvoeren: een set met een regel die al is
+afgeletterd geeft `RECONCILE_FAILED` met "Niet gevonden", en er wordt dan niets geboekt. De preview
+ziet dat niet.
 
-- `OffsetID = null` → **NIET afgeletterd**
-- `OffsetID = GUID` → **WEL afgeletterd** (GUID wijst naar de bank-debiteurenregel)
+## Patronen voor MatchSets
 
-### Methode 3: OffsetID op Bankzijde (ONBETROUWBAAR)
+Alle regels krijgen `line_type: "TransactionLine"` met het ID uit
+`Financialtransaction/TransactionLines`. Binnen een set staan alle regels op dezelfde
+grootboekrekening en dezelfde relatie (of allemaal zonder relatie), en de som van `AmountDC` is
+nul, tenzij je een afboeking meegeeft.
 
-De debiteurenregel op het bankdagboek heeft ALTIJD een OffsetID; deze wijst naar de bankrekening-regel van dezelfde entry. Dit is NIET bruikbaar als afletter-indicator.
+| Patroon | Regels in de set |
+|---------|------------------|
+| Betaling tegen factuur (1:1) | factuurregel en de debiteuren- of crediteurenregel van de bankboeking |
+| Betaling tegen meerdere facturen (N:1) | alle factuurregels plus de ene bankregel |
+| Meerdere deelbetalingen tegen een factuur | alle bankregels plus de factuurregel |
+| Creditnota tegen factuur | de twee factuurregels, tegengesteld teken |
+| Memoriaalpost tegen factuur | factuurregel en de memoriaalregel op dezelfde relatie |
+| Tussenrekening | debetregel(s) en creditregel(s) op dezelfde tussenrekening |
 
-## Matching Patronen
+Bij een incassobatch of een verzamelbetaling staat elke relatie als eigen regel in de bankboeking;
+elke regel wordt los afgeletterd tegen de factuur van die relatie.
 
-### 1:1 Betaling, niet afgeletterd
+## Betalingsverschillen herkennen
 
-```
-Bankentry:
-  [Bank]       (ID=AAA, OffsetID=null)
-  [Debiteuren] (ID=BBB, OffsetID=AAA)   ← wijst naar Bank = within-entry
-
-Verkoopfactuur:
-  [Debiteuren] (ID=CCC, OffsetID=null)  ← null = NIET afgeletterd
-  [Omzet]      (ID=DDD, OffsetID=CCC)
-```
-
-### 1:1 Betaling, afgeletterd
-
-```
-Bankentry:
-  [Bank]       (ID=AAA, OffsetID=null)
-  [Debiteuren] (ID=BBB, OffsetID=CCC)   ← wijst naar factuur = AFGELETTERD
-
-Verkoopfactuur:
-  [Debiteuren] (ID=CCC, OffsetID=BBB)   ← wijst naar bank = AFGELETTERD
-  [Omzet]      (ID=DDD, OffsetID=CCC)
-```
-
-### Creditnota, afgeletterd tegen factuur
-
-```
-Verkoopfactuur:
-  [Debiteuren] (ID=CCC, OffsetID=FFF, AmountDC=+1000)   ← AFGELETTERD
-
-Creditnota:
-  [Debiteuren] (ID=FFF, OffsetID=CCC, AmountDC=-1000)   ← AFGELETTERD
-```
-
-Beide zijn TransactionLine type bij MatchSets (beide komen van het verkoopdagboek).
-
-### N:1 Betaling, meerdere facturen
-
-```
-Bankentry:
-  [Bank]       (ID=AAA, OffsetID=null)
-  [Debiteuren] (ID=BBB, OffsetID=AAA)   ← totaalbedrag
-
-Verkoopfactuur 1:
-  [Debiteuren] (ID=CCC, OffsetID=BBB)   ← AFGELETTERD naar bank
-
-Verkoopfactuur 2:
-  [Debiteuren] (ID=DDD, OffsetID=BBB)   ← AFGELETTERD naar bank
-```
-
-### Incasso Batch (1:N)
-
-```
-Bankentry:
-  [Bank]           (ID=AAA, OffsetID=null)
-  [Incasso]        (ID=CCC, OffsetID=AAA)       ← batch tussenrekening
-  [Debiteuren] A   (ID=DDD, OffsetID=CCC)       ← wijst naar batch
-  [Debiteuren] B   (ID=EEE, OffsetID=CCC)       ← wijst naar batch
-  [Debiteuren] C   (ID=FFF, OffsetID=CCC)       ← wijst naar batch
-```
-
-Elke debiteurenregel wordt individueel afgeletterd via MatchSets tegen de bijbehorende factuur.
-
-### Kruisposten (parkeerrekeningen)
-
-```
-Bankentry:
-  [Bank]         (ID=AAA, OffsetID=null)
-  [Kruisposten]  (ID=BBB, OffsetID=AAA)  ← within-entry, NOOIT cross-entry
-```
-
-De OffsetID van een kruispost wijst altijd binnen de eigen boeking en zegt dus niets over afletteren. Staat afletteren aan op de rekening (`Matching = true`), dan letter je een debetregel tegen een creditregel af via MatchSets (beide `TransactionLine`). Heeft een kruispost geen tegenhanger, dan lost een memoriaalboeking die het bedrag uitsplitst hem op.
-
-## GLAccount Types en OffsetID Gedrag
-
-| Type | TypeDescription | OffsetID op bankdagboek | OffsetID op factuur/inkoopdagboek |
-|------|----------------|------------------------|----------------------------------|
-| 12 | Bank | Altijd null | n.v.t. |
-| tussenrekening (`Matching = true`) | Kruisposten | Within-entry (→ Bank) | n.v.t. |
-| 20 | Accounts receivable | Within-entry (→ Bank) | null = onafgeletterd, GUID = afgeletterd |
-| 22 | Accounts payable | Within-entry (→ Bank) | null = onafgeletterd, GUID = afgeletterd |
-
-## Detectie Betalingen Zonder Factuur
-
-**Belangrijk**: OffsetID = null is NIET de juiste indicator voor "betaling zonder factuur" op het bankdagboek. De juiste detectie is:
-
-| Patroon | GLAccount Type | InvoiceNumber | OffsetID | Betekenis |
-|---------|---------------|---------------|----------|-----------|
-| Betaling zonder factuur | 22 (crediteuren) | `null` | gevuld (within-entry) | Bankbetaling gedaan, geen inkoopfactuur aangemaakt |
-| Geparkeerd bedrag | tussenrekening | `null` | gevuld (within-entry) | Bedrag geparkeerd, moet uitgesplitst |
-| Koersverschil | 22 (crediteuren) | gevuld | `null` | Klein bedrag, omschrijving "Koersverschil" |
-| Betalingsverschil | 22 (crediteuren) | gevuld | `null` | Klein bedrag, omschrijving "Betalingsverschil" |
-
-**Samenvattend**: Op het bankdagboek geldt:
-- `OffsetID = null` → koers-/betalingsverschillen (klein, write-off kandidaten)
-- `InvoiceNumber = null` op crediteurenrekening → betaling zonder inkoopfactuur (actie vereist)
-
-## Samenvatting Beslisboom
-
-```
-Is het een factuur-/inkoopdagboek-regel?
-  ├─ Ja → Check OffsetID:
-  │       ├─ null     → NIET afgeletterd
-  │       └─ GUID     → WEL afgeletterd (GUID = bank-debiteurenregel)
-  └─ Nee (bankdagboek) → OffsetID is ALTIJD gevuld (within-entry)
-                          ├─ Check InvoiceNumber:
-                          │    ├─ null → betaling zonder factuur (actie vereist)
-                          │    └─ gevuld → betaling met factuur
-                          └─ Gebruik Read/ReceivablesList of PayablesList als alternatief
-```
+| Patroon | Waar | Kenmerk |
+|---------|------|---------|
+| Afboeking door Exact bij afletteren | eigen memoriaalboeking, omschrijving "Betalingsverschil" | regel op de relatie plus een regel op de verschillenrekening; `InvoiceNumber` = de factuur |
+| Betalingsverschil in een bankboeking | extra regels binnen de bankboeking | klein bedrag op debiteuren of crediteuren met een lege `OffsetID`, en een regel op de verschillenrekening die ernaar wijst |
+| Betaling zonder factuur | bankregel op crediteuren | `InvoiceNumber` leeg; staat in `Read/PayablesList` met `InvoiceNumber = 0` |
+| Geparkeerd bedrag | bankregel op een tussenrekening | `InvoiceNumber` leeg; uitsplitsen of afletteren tegen een tegenregel |

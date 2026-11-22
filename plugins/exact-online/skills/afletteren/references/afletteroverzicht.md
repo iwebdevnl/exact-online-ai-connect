@@ -31,7 +31,8 @@ met knoppen die niets doen.
   maken."
 - Deeplinks per boekstuk: `{exactBase}/docs/FinTransaction.aspx?EntryID=%7B{EntryID}%7D&_Division_={division}`.
   `exactBase` is de Exact-omgeving van de gebruiker (`https://start.exactonline.nl`, of `.be`,
-  `.de`, `.co.uk`, `.fr`, `.es`, `.com`).
+  `.de`, `.co.uk`, `.fr`, `.es`, `.com`). Regels uit `Financialtransaction/TransactionLines` dragen
+  deze link al in `_exactonline_url`; neem die over als hij er is.
 
 Alle inhoud komt uit de gekozen administratie. Geen voorbeeldcijfers, geen gegevens van andere
 administraties.

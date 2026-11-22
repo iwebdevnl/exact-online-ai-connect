@@ -21,8 +21,11 @@ Handig wanneer je van één bankboeking de losse regels nodig hebt.
 ```
 
 Let op: met `line_type: "TransactionLine"` heb je het ID uit `Financialtransaction/TransactionLines`
-nodig, niet het `BankEntryLine`-ID. Ze kunnen toevallig gelijk zijn, maar daar mag je niet op
-rekenen. Gebruik je een `BankEntryLine`-ID, geef dan ook `line_type: "BankEntryLine"` mee.
+nodig, niet het `BankEntryLine`-ID. Ze zijn in de praktijk vaak gelijk, maar reken daar niet op.
+`AmountDC` op een `BankEntryLine` is het bedrag vanuit de bank: een ontvangst is positief, terwijl
+dezelfde regel in `TransactionLines` op de debiteurenrekening negatief staat. `TransactionLines`
+met alleen een `EntryNumber`-filter geeft ook de regels op de bankrekening zelf terug; filter op de
+grootboekrekening die je wilt afletteren.
 
 ## analyze_data-varianten
 
@@ -36,10 +39,18 @@ De queries hieronder zijn dus een versneller voor de scan, geen vervanging. Voor
 grote datasets. De DSL gaat altijd onder een `query`-wrapper. Ondersteunde aggregaties: SUM,
 COUNT, AVG, MIN, MAX, COUNT_DISTINCT.
 
-`OffsetID` kan ook hier niet op leegheid worden gefilterd. Selecteer het veld en filter
-client-side, net als bij `read_operation`.
+Drie dingen om te weten:
 
-### Query: Onafgeletterde verkoopfacturen
+- De analysegegevens lopen achter op de administratie: het antwoord noemt in `data_as_of` tot
+  wanneer ze zijn bijgewerkt. Wat net is geboekt of afgeletterd staat er nog niet in, dus de
+  controle na het afletteren doe je altijd met `read_operation`.
+- De kolommen in het antwoord staan in kleine letters met onderstrepingstekens (`entry_number`,
+  `amount_dc`, `invoice_number`), ook al vraag je ze in de Exact-schrijfwijze op.
+- `OffsetID` is ook hier geen afletterstatus: een afgeletterde factuurregel heeft net als een open
+  factuurregel een lege `OffsetID`. Welke facturen openstaan lees je uit `Cashflow/Receivables` of
+  `Cashflow/Payments`, niet uit `Financial/TransactionLines`.
+
+### Query: Openstaande verkoopfacturen
 
 **Tool: `analyze_data`**
 
@@ -47,19 +58,23 @@ client-side, net als bij `read_operation`.
 {
   "division": 123456,
   "query": {
-    "table": "Financial/TransactionLines",
+    "table": "Cashflow/Receivables",
     "filters": [
-      {"column": "JournalCode", "operator": "=", "value": "{verkoopdagboek}"},
-      {"column": "GLAccountCode", "operator": "=", "value": "{debiteurenCode}"},
-      {"column": "FinancialYear", "operator": "=", "value": "{jaar}"}
+      {"column": "Status", "operator": "IN", "values": [20, 30]}
     ],
-    "select": ["EntryNumber", "Date", "Description", "AmountDC", "OffsetID", "AccountName"],
-    "orderBy": [{"column": "Date", "direction": "DESC"}]
+    "select": ["AccountName", "AmountDC", "InvoiceNumber", "EntryNumber", "DueDate", "Status"],
+    "orderBy": [{"column": "DueDate", "direction": "ASC"}],
+    "limit": 1000
   }
 }
 ```
 
-Filter de resultaten client-side op een lege `OffsetID`.
+Voor crediteuren: tabel `Cashflow/Payments`. Let op het teken: in `Cashflow/Receivables` staat
+een open verkoopfactuur met een negatieve `AmountDC` (in `Read/ReceivablesList` is `Amount` dan
+positief), in `Cashflow/Payments` staat een open inkoopfactuur positief. Gebruik deze tabellen om
+kandidaten te vinden en neem bedragen voor een voorstel uit de open-postenlijst en de
+transactieregels. Zonder `limit` krijg je hooguit 100 rijen; het antwoord meldt in `limit_warning`
+dat het een steekproef is.
 
 ### Query: Betalingen zonder inkoopfactuur
 
@@ -74,7 +89,8 @@ Filter de resultaten client-side op een lege `OffsetID`.
       {"column": "JournalCode", "operator": "=", "value": "{bankdagboek}"},
       {"column": "GLAccountCode", "operator": "=", "value": "{crediteurenCode}"},
       {"column": "FinancialYear", "operator": "=", "value": "{jaar}"},
-      {"column": "AmountDC", "operator": ">", "value": 0}
+      {"column": "AmountDC", "operator": ">", "value": 0},
+      {"column": "InvoiceNumber", "operator": "IS NULL"}
     ],
     "select": ["Date", "AccountName", "AmountDC", "Description", "EntryNumber", "InvoiceNumber"],
     "orderBy": [{"column": "Date", "direction": "DESC"}]
@@ -82,7 +98,11 @@ Filter de resultaten client-side op een lege `OffsetID`.
 }
 ```
 
-Filter de resultaten client-side op een lege `InvoiceNumber`.
+Een bankregel op crediteuren of debiteuren krijgt bij het afletteren het nummer van de factuur in
+`InvoiceNumber`. Een gevuld nummer betekent dus "gekoppeld aan een factuur". Een leeg nummer is
+alleen een kandidaat: de regel kan ook tegen een andere post zonder factuurnummer zijn weggeboekt.
+Leg de uitkomst daarom altijd naast `Read/PayablesList` of `Read/ReceivablesList` met
+`{"InvoiceNumber": 0}`.
 
 ### Query: Tussenrekeningregels
 
@@ -104,7 +124,8 @@ Filter de resultaten client-side op een lege `InvoiceNumber`.
 }
 ```
 
-**Let op**: De `IN`-operator in analyze_data kan falen (wordt `1=0`). Gebruik aparte queries per GLAccountCode.
+Meerdere rekeningen of dagboeken in één query kan met de `IN`-operator en `values` als lijst,
+bijvoorbeeld `{"column": "GLAccountCode", "operator": "IN", "values": ["{code1}", "{code2}"]}`.
 
 ### Query: Samenvatting per GLAccount
 
