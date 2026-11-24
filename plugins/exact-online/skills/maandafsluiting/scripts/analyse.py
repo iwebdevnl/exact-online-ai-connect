@@ -63,8 +63,9 @@ def snake(k):
     return k.lower()
 
 def jl(path):
-    """Lees JSON-array, JSON Lines of een object met 'rows'/'data'. Sleutels worden snake_case,
-    zodat zowel een export (snake_case) als rijen uit de tool-respons (CamelCase) werken."""
+    """Lees JSON-array, JSON Lines of een volledige tool-respons (analyze_data: results.rows,
+    read_operation: data). Sleutels worden snake_case, zodat zowel analyse-rijen en exports
+    (snake_case) als REST-records (CamelCase) werken."""
     p = os.path.join(DATA, path)
     if not os.path.exists(p):
         return []
@@ -80,8 +81,20 @@ def jl(path):
     else:
         obj = [json.loads(l) for l in txt.splitlines() if l.strip()]
     if isinstance(obj, dict):
-        obj = obj.get("rows") or obj.get("data") or obj.get("results") or [obj]
-    return [{(k if k in KEEP_KEYS else snake(k)): v for k, v in r.items()} for r in obj if isinstance(r, dict)]
+        if obj.get("success") is False:
+            sys.exit(f"FOUT: {path} bevat een mislukte aanroep (success: false). Verwijder het bestand of haal de data opnieuw op.")
+        res = obj.get("results")
+        if isinstance(res, dict):          # volledige analyze_data-respons
+            obj = res.get("rows") or []
+        else:
+            for key in ("rows", "data", "results"):
+                if isinstance(obj.get(key), list):
+                    obj = obj[key]
+                    break
+            else:
+                obj = [obj]
+    return [{(k if k in KEEP_KEYS else snake(k)): v for k, v in r.items() if k != "__metadata"}
+            for r in obj if isinstance(r, dict)]
 
 def f(x):
     try:
@@ -102,18 +115,41 @@ def yp(r):
 def clean(s):
     return (s or "").strip()
 
+def method_months(method):
+    """Afschrijvingsduur in maanden uit de methode-omschrijving: '60 maanden', 'Lineair - 24 maanden', '5 jaar lineair'."""
+    t = (method or "").lower()
+    m = re.search(r"(\d+)\s*(maanden|maand|mnd|months|month)", t)
+    if m:
+        return int(m.group(1))
+    m = re.search(r"(\d+)\s*(jaren|jaar|years|year)", t)
+    return int(m.group(1)) * 12 if m else None
+
 # ------------------------------------------------------------------ laden
+LIMITS = {"glaccounts": 2000, "gl_period": 10000, "gl_total": 5000, "lines": 10000,
+          "rev_rel": 10000, "cost_rel": 10000, "recv": 10000, "pay": 10000}
+
+def truncated(prefix):
+    """Bestanden met precies het rijmaximum van de query: analyze_data kapt stil af op `limit`."""
+    out = []
+    for key, lim in LIMITS.items():
+        if len(jl(f"{prefix}_{key}.json")) == lim:
+            out.append(key)
+    return out
+
 def load(prefix, name, division):
     gl = {}
     for r in jl(f"{prefix}_glaccounts.json"):
         gl[r["code"]] = {"desc": r["description"], "type": int(r["type"]), "tdesc": r.get("type_description", ""),
                          "bt": r.get("balance_type", ""), "side": r.get("balance_side", ""), "id": r["id"]}
     per = collections.defaultdict(lambda: collections.defaultdict(float))
+    per50 = collections.defaultdict(lambda: collections.defaultdict(float))   # btw-aangifteboekingen (boekingstype 50)
     nper = collections.defaultdict(lambda: collections.defaultdict(int))
     for r in jl(f"{prefix}_gl_period.json"):
         if int(r.get("type") or 0) == 310:
             continue
         per[r["gl_account_code"]][yp(r)] += f(r["amt"])
+        if int(r.get("type") or 0) == 50:
+            per50[r["gl_account_code"]][yp(r)] += f(r["amt"])
         nper[r["gl_account_code"]][yp(r)] += int(r["n"])
     total = {r["gl_account_code"]: f(r["amt"]) for r in jl(f"{prefix}_gl_total.json")}
     lines = jl(f"{prefix}_lines.json")
@@ -125,19 +161,16 @@ def load(prefix, name, division):
     assets = []
     for a in jl(f"{prefix}_assets.json"):     # eigen vorm of ruwe Assets/Assets-record
         method = a.get("method") or a.get("primary_method_description") or ""
-        years = a.get("years")
-        if not years:
-            m = re.search(r"(\d+)\s*(jaar|jaren|year)", method.lower())
-            years = int(m.group(1)) if m else None
+        life = int(a["years"]) * 12 if a.get("years") else method_months(method)
         assets.append({"id": a.get("id"), "code": a.get("code"), "description": a.get("description") or "",
                        "group": a.get("group") or a.get("asset_group_description"),
                        "investment": a.get("investment") if a.get("investment") is not None else a.get("investment_amount_dc"),
                        "start_date": a.get("start_date") or a.get("investment_date") or "",
-                       "method": method, "years": years,
+                       "method": method, "life_months": life,
                        "depreciated_amount": a.get("depreciated_amount"), "depreciated_periods": a.get("depreciated_periods"),
                        "residual": a.get("residual") if a.get("residual") is not None else a.get("residual_value"),
                        "status": a.get("status", 1)})
-    return {"prefix": prefix, "name": name, "division": division, "gl": gl, "per": per, "nper": nper,
+    return {"prefix": prefix, "name": name, "division": division, "gl": gl, "per": per, "per50": per50, "nper": nper,
             "total": total, "lines": lines,
             "rev_rel": jl(f"{prefix}_rev_rel.json"), "cost_rel": jl(f"{prefix}_cost_rel.json"),
             "bankentries": jl(f"{prefix}_bankentries.json"), "journals": journals,
@@ -186,12 +219,22 @@ def dev_pct(cur, avg):
     return (cur - avg) / abs(avg) * 100
 
 REV_T = {110}
-COST_T = {111, 120, 121, 122, 123, 125, 126, 130}
+W_T = {111, 120, 121, 122, 123, 125, 126, 130, 140, 150, 160}   # alleen terugval als BalanceType ontbreekt
+
+def pl_codes(adm):
+    """Alle resultatenrekeningen (BalanceType W). Een rekeningschema kan resultatenrekeningen van
+    het type 90 (General) hebben; die tellen mee, anders sluit het resultaat niet aan."""
+    return sorted(c for c, m in adm["gl"].items()
+                  if m["bt"] == "W" or (not m["bt"] and m["type"] in (REV_T | W_T)))
+
+def cost_codes(adm):
+    """Kosten en overige resultaatposten: alle resultatenrekeningen behalve omzet (type 110)."""
+    return [c for c in pl_codes(adm) if adm["gl"][c]["type"] not in REV_T]
 
 # ------------------------------------------------------------------ checks
 def check_consistentie_gl(adm):
     rows = []
-    for c in codes(adm, REV_T | COST_T | {150, 160, 140}):
+    for c in pl_codes(adm):
         sg = -1 if adm["gl"][c]["side"] == "C" else 1   # creditrekeningen (omzet) positief tonen
         cur = sg * mut(adm, c, CY, CP)
         hist = [sg * mut(adm, c, y, p) for (y, p) in HIST]
@@ -278,13 +321,13 @@ def check_consistentie_relaties(adm, which):
             "totals": {"close": round(sum(r["close"] for r in rows), 2), "avg": round(sum(r["avg"] for r in rows), 2)}}
 
 def check_verloop(adm):
-    rev = codes(adm, REV_T); cost = codes(adm, COST_T | {150, 160, 140})
+    rev = codes(adm, REV_T); cost = cost_codes(adm)
     keys = LAST13
-    rev_s = [-v for v in series(adm, rev, keys)]
+    rev_s = [0.0 - v for v in series(adm, rev, keys)]
     cost_s = series(adm, cost, keys)
     res_s = [round(a - b, 2) for a, b in zip(rev_s, cost_s)]
     labels = [f"{MAAND_K[p-1]} {str(y)[2:]}" for (y, p) in keys]
-    prev_year_same = [-v for v in series(adm, rev, [(y - 1, p) for (y, p) in keys])]
+    prev_year_same = [0.0 - v for v in series(adm, rev, [(y - 1, p) for (y, p) in keys])]
     cost_py = series(adm, cost, [(y - 1, p) for (y, p) in keys])
     cur_rev, cur_cost = rev_s[-1], cost_s[-1]
     avg_rev = sum(rev_s[-4:-1]) / 3; avg_cost = sum(cost_s[-4:-1]) / 3
@@ -311,7 +354,7 @@ def check_outliers(adm):
     gl = adm["gl"]
     by_gl = collections.defaultdict(list)
     for r in adm["lines"]:
-        if str(r["financial_year"]) == str(CY) and int(r.get("type") or 0) != 310:
+        if str(r["financial_year"]) == str(CY) and int(r.get("type") or 0) not in (310, 50):
             by_gl[r["gl_account_code"]].append(r)
     BANK_T = {10, 12, 14, 16}
     TRANSFER_KW = ("overboeking", "interne", "spaar", "eigen rekening", "transfer", "sweep")
@@ -343,7 +386,8 @@ def check_outliers(adm):
     return {"id": "outliers", "cat": "consistentie", "status": "warn" if hits else ("ok" if by_gl else "na"),
             "title": f"Opvallende boekingen in {MAAND[CP-1]} (outliers)",
             "detail": (f"{len(hits)} boekingsregel(s) vallen statistisch buiten het normale patroon van hun rekening" if hits
-                       else "Geen boekingsregels buiten het normale patroon per rekening"), "rows": hits[:25]}
+                       else ("Geen boekingsregels buiten het normale patroon per rekening" if by_gl
+                             else f"Niet te controleren: de boekingsregels van {CY} zijn niet opgehaald (bestand lines)")), "rows": hits[:25]}
 
 def check_banksaldi(adm):
     rows = []
@@ -374,7 +418,7 @@ def check_banksaldi(adm):
                     else f"Grootboeksaldo wijkt {eur(abs(diff))} af van het laatste afschrift")
             if not in_close:
                 note += f"; laatste afschrift is van periode {last['financial_period']}/{last['financial_year']}, geen afschrift in {MAAND[CP-1]}"
-                if status == "ok":
+                if status == "ok" and (abs(gl_saldo) >= 1 or abs(stmt) >= 1):
                     status = "warn"
         rows.append({"journal": j["desc"], "code": j["code"], "iban": j.get("iban"), "cur": j["cur"], "gl": glref(adm, glc, 1, CP),
                      "gl_saldo": gl_saldo, "stmt_saldo": round(stmt, 2), "stmt_period": f"{last['financial_period']}/{last['financial_year']}",
@@ -392,13 +436,17 @@ def check_tussenrekeningen(adm):
     # Exact heeft geen eigen type voor tussenrekeningen: trefwoorden, alleen binnen balansrekeningen
     # van het type General (90) of Other assets (32), plus rekeningen die er expliciet zo heten.
     KW = ("kruispost", "tussenrek", "uitzoek", "vraagpost", "nog te ontvangen", "nog te betalen", "suspense",
-          "clearing", "mollie", "stripe", "paypal", "psp", "incasso", "wip", "onderhanden")
+          "clearing", "mollie", "stripe", "paypal", "adyen", "buckaroo", "psp", "incasso",
+          "betalingen onderweg", "gelden onderweg")
     STRUCT_KW = ("overlopend", "overloop", "transitoria", "uitgesteld", "vooruit", "deferred", "accrued",
-                 "goederen onderweg", "prepaid")
+                 "goederen onderweg", "prepaid", "onderhanden", "wip")
     BAL = {r for r in codes(adm, bt="B")}
-    cs = set(codes(adm, kw=KW, bt="B")) - set(codes(adm, types={10, 12, 14, 16, 20, 22, 24}))
+    # Een rekening die op beide lijsten past ("tussenrekening uitgestelde omzet") is een
+    # overlooprekening: uitgestelde omzet en kosten mogen bewust een saldo hebben.
+    kw_struct = set(codes(adm, kw=STRUCT_KW, bt="B"))
+    cs = set(codes(adm, kw=KW, bt="B")) - set(codes(adm, types={10, 12, 14, 16, 20, 22, 24})) - kw_struct
     # 26 (Prepaid expenses) en 27 (Accrued expenses) mogen structureel een saldo hebben
-    struct = (set(codes(adm, kw=STRUCT_KW, bt="B")) | set(codes(adm, types={26, 27}))) & BAL
+    struct = (kw_struct | set(codes(adm, types={26, 27}))) & BAL
     struct -= cs
     rows = []
     for group, cset in (("tussen", cs), ("overloop", struct)):
@@ -427,21 +475,41 @@ def check_tussenrekeningen(adm):
             "rows": rows}
 
 def check_rc(adm, all_adms):
-    KW = ("rekening courant", "rekening-courant", "r/c ", "rc ", "intercompany", "current account", "groepsmaatschapp")
-    cs = codes(adm, kw=KW, bt="B")
+    # Type 65 (Intercompany) is het eigen Exact-type; daarnaast trefwoorden, want veel
+    # rekeningschema's zetten rekening-courant op type 32 of 90. Betaalproviders ("rekening courant
+    # <provider>") horen bij de tussenrekeningen, niet hier.
+    KW = ("rekening courant", "rekening-courant", "r/c", "rc ", "intercompany", "current account", "groepsmaatschapp")
+    PSP = ("paypal", "mollie", "stripe", "adyen", "buckaroo", "psp")
+    def rc_codes(a):
+        found = set(codes(a, kw=KW, bt="B")) | set(codes(a, types={65}))
+        return sorted(c for c in found if not any(k in a["gl"][c]["desc"].lower() for k in PSP))
+    def token(name):
+        t = (name or "").split()
+        return t[0].lower() if t and len(t[0]) >= 3 else None
+    cs = rc_codes(adm)
     rows = []
     for c in cs:
         s = saldo(adm, c)
         if abs(s) < 0.005 and all(abs(saldo(adm, c, y, p)) < 0.005 for (y, p) in HIST_ASC):
             continue
-        # spiegel zoeken in de andere administraties op naam
+        # spiegel zoeken in de andere administraties: de tegenrekening noemt deze administratie,
+        # of deze rekening noemt de andere administratie en die heeft precies een RC-rekening met saldo
         mirror = None
+        me, desc = token(adm["name"]), adm["gl"][c]["desc"].lower()
         for o in all_adms:
             if o is adm:
                 continue
-            for oc in codes(o, kw=KW, bt="B"):
-                if adm["name"].split()[0].lower() in o["gl"][oc]["desc"].lower() or o["name"].split()[0].lower() in adm["gl"][c]["desc"].lower():
-                    mirror = {"admin": o["name"], "division": o["division"], "gl": glref(o, oc), "saldo": saldo(o, oc)}
+            other, cands = token(o["name"]), rc_codes(o)
+            named = [oc for oc in cands if me and me in o["gl"][oc]["desc"].lower()]
+            if other and other in desc and named:
+                pick = min(named, key=lambda oc: abs(saldo(o, oc) + s))
+            elif other and other in desc:
+                live = [oc for oc in cands if abs(saldo(o, oc)) >= 0.005]
+                pick = live[0] if len(live) == 1 else None
+            else:
+                pick = None
+            if pick:
+                mirror = {"admin": o["name"], "division": o["division"], "gl": glref(o, pick), "saldo": saldo(o, pick)}
         diff = None if not mirror else round(s + mirror["saldo"], 2)
         status = "warn" if mirror is None else ("ok" if abs(diff) < 1 else "err")
         rows.append({"gl": glref(adm, c), "close": s, "mirror": mirror, "diff": diff, "status": status,
@@ -450,7 +518,7 @@ def check_rc(adm, all_adms):
     st = ("err" if any(r["status"] == "err" for r in rows) else "warn" if any(r["status"] == "warn" for r in rows) else "ok") if rows else "na"
     return {"id": "rc", "cat": "balans", "status": st, "title": "Rekening-courantposities (ook tussen administraties)",
             "detail": (f"{len(rows)} RC-positie(s) gevonden" if rows else
-                       "Geen rekening-courantrekeningen met saldo in deze administratie (gezocht op omschrijving: rekening-courant, R/C, intercompany)"),
+                       "Geen rekening-courantrekeningen met saldo in deze administratie (gezocht op type Intercompany en op omschrijving: rekening-courant, R/C, intercompany)"),
             "rows": rows}
 
 def check_voorzieningen(adm, recv_rows):
@@ -492,13 +560,19 @@ def check_voorzieningen(adm, recv_rows):
     return {"id": "voorz", "cat": "balans", "status": st, "title": "Voorzieningen in verhouding tot de omzet", "detail": detail, "rows": rows, "risk": risk}
 
 def check_afschrijvingen(adm):
-    dep = codes(adm, types={122}); acc = codes(adm, types={35}); fa = codes(adm, types={30, 32})
+    # Vaste activa = type 30. Type 32 (Other assets) bevat ook deelnemingen, leningen en kruisposten
+    # en telt hier dus niet mee.
+    dep = codes(adm, types={122}); acc = codes(adm, types={35}); fa = codes(adm, types={30})
     booked_close = round(sum(mut(adm, c, CY, CP) for c in dep), 2)
     ser = series(adm, dep, [(CY, p) for p in range(1, CP + 1)])
     fa_saldo = round(sum(saldo(adm, c) for c in fa), 2)
     acc_saldo = round(sum(saldo(adm, c) for c in acc), 2)
     close_end = datetime.date(CY, CP, 1)
     arows = []; expected_month = 0.0; expected_cum = 0.0
+    # Boekt de administratie de afschrijving buiten de activamodule (memoriaal), dan blijven
+    # DepreciatedAmount en DepreciatedPeriods voor elk activum 0: per activum valt er dan niets te toetsen.
+    reg_tracks = any(f(a.get("depreciated_amount")) or int(a.get("depreciated_periods") or 0)
+                     for a in adm["assets"] if int(a.get("status") or 1) == 1)
     for a in adm["assets"]:
         try:
             if int(a.get("status") or 1) != 1:
@@ -506,37 +580,53 @@ def check_afschrijvingen(adm):
             start = datetime.date.fromisoformat(str(a["start_date"])[:10])
         except (TypeError, ValueError, KeyError):
             continue   # geen bruikbare startdatum: niet te toetsen
-        years = int(a["years"]) if a.get("years") else 0
+        life = int(a.get("life_months") or 0)   # afschrijvingsduur in maanden; 0 = methode niet herkend
         months = (CY - start.year) * 12 + (CP - start.month) + 1 if start <= datetime.date(CY, CP, 28) else 0
-        per_month = (f(a["investment"]) - f(a.get("residual") or 0)) / (years * 12) if years else 0
-        exp_cum = round(min(months, years * 12) * per_month, 2) if months > 0 and years else 0
-        expected_month += per_month if years and 0 < months <= years * 12 else 0
+        per_month = (f(a["investment"]) - f(a.get("residual") or 0)) / life if life else 0
+        exp_cum = round(min(months, life) * per_month, 2) if months > 0 and life else 0
+        expected_month += per_month if life and 0 < months <= life else 0
         expected_cum += exp_cum
-        gap = round(exp_cum - f(a.get("depreciated_amount") or 0), 2)
+        gap = round(exp_cum - f(a.get("depreciated_amount") or 0), 2) if (life and reg_tracks) else 0.0
         arows.append({"id": a["id"], "code": a["code"], "desc": a["description"], "group": a.get("group"), "investment": f(a["investment"]),
                       "start": a["start_date"][:10], "method": a.get("method"), "months_due": months, "per_month": round(per_month, 2),
                       "expected_cum": exp_cum, "depreciated": f(a.get("depreciated_amount") or 0), "periods": int(a.get("depreciated_periods") or 0),
-                      "gap": gap, "status": "ok" if abs(gap) < 1 else ("warn" if abs(gap) < 500 else "err")})
+                      "gap": gap, "status": "na" if not (life and reg_tracks) else
+                                            ("ok" if abs(gap) < 1 else ("warn" if abs(gap) < 500 else "err"))})
     arows.sort(key=lambda r: -abs(r["gap"]))
     glrows = [{"gl": glref(adm, c, 1, CP), "ytd": round(sum(mut(adm, c, CY, p) for p in range(1, CP + 1)), 2), "close": round(mut(adm, c, CY, CP), 2),
                "missing": [MAAND_K[p - 1] for p in range(1, CP + 1) if abs(mut(adm, c, CY, p)) < 0.005]}
               for c in dep if adm["per"].get(c) or any(abs(mut(adm, c, PY, p)) > 0 for p in range(1, 13))]
+    all_known = bool(arows) and all(a.get("life_months") for a in adm["assets"] if int(a.get("status") or 1) == 1)
+    book_value = round(fa_saldo + acc_saldo, 2)   # aanschafwaarde min cumulatieve afschrijving (credit)
     if not arows and abs(fa_saldo) < 1:
         st, detail = "na", "Geen vaste activa en geen activaregister; afschrijving niet van toepassing"
+    elif abs(booked_close) < 0.005 and all_known and expected_month < 0.005:
+        st, detail = "ok", f"Alle {len(arows)} actieve activa in het register zijn volledig afgeschreven; geen afschrijving verwacht in {MAAND[CP-1]}"
     elif arows and abs(booked_close) < 0.005:
         st = "err"
         detail = (f"{len(arows)} activa in het register (aanschaf {eur(sum(r['investment'] for r in arows),0)}), verwachte afschrijving ≈ {eur(expected_month)} per maand, "
-                  f"maar in {MAAND[CP-1]} is niets afgeschreven; achterstand {eur(sum(r['gap'] for r in arows))}")
+                  f"maar in {MAAND[CP-1]} is niets afgeschreven" + (f"; achterstand {eur(sum(r['gap'] for r in arows))}" if reg_tracks else ""))
+    elif abs(fa_saldo) >= 1 and abs(booked_close) < 0.005 and book_value < 1:
+        st, detail = "ok", f"Vaste activa ({eur(fa_saldo,0)}) zijn volledig afgeschreven; geen afschrijving verwacht in {MAAND[CP-1]}"
     elif abs(fa_saldo) >= 1 and abs(booked_close) < 0.005:
-        st, detail = "err", f"Vaste activa op de balans ({eur(fa_saldo,0)}) maar geen afschrijving geboekt in {MAAND[CP-1]}"
+        st, detail = "err", f"Vaste activa op de balans ({eur(fa_saldo,0)}, boekwaarde {eur(book_value,0)}) maar geen afschrijving geboekt in {MAAND[CP-1]}"
     else:
         prev = [sum(mut(adm, c, y, p) for c in dep) for (y, p) in HIST]
         avg = sum(prev) / 3
         st = "warn" if (abs(avg) > 0.005 and abs(dev_pct(booked_close, avg)) >= 10) else "ok"
         detail = f"Afschrijving {MAAND[CP-1]}: {eur(booked_close)} (gemiddelde {HIST_LABEL}: {eur(avg)})"
+        if all_known and expected_month >= 0.005:
+            detail += f"; verwacht uit het activaregister: {eur(expected_month)}"
+            if abs(booked_close - expected_month) >= max(1.0, 0.1 * expected_month):
+                st = "warn"
     reg_total = round(sum(r["investment"] for r in arows), 2)
     if arows and abs(fa_saldo) >= 1 and reg_total < 0.9 * abs(fa_saldo):
         detail += f". Let op: het activaregister dekt {eur(reg_total,0)} van {eur(fa_saldo,0)} vaste activa op de balans; de afschrijving loopt dus grotendeels buiten het register (handmatig memoriaal)"
+    if arows and not reg_tracks:
+        detail += ". Het activaregister houdt geen afgeschreven bedrag bij (afschrijving loopt via memoriaal); per activum is alleen de verwachte afschrijving berekend"
+    unknown = [a for a in adm["assets"] if int(a.get("status") or 1) == 1 and not a.get("life_months")]
+    if unknown:
+        detail += f". Van {len(unknown)} activa is de afschrijvingsduur niet uit de methode-omschrijving af te leiden; die zijn niet getoetst"
     return {"id": "afschr", "cat": "periode", "status": st, "title": "Afschrijvingen en aansluiting activaregister", "detail": detail,
             "assets": arows, "glrows": glrows, "series": ser, "fa_saldo": fa_saldo, "acc_saldo": acc_saldo,
             "booked_close": booked_close, "expected_month": round(expected_month, 2)}
@@ -546,12 +636,16 @@ def check_loon(adm):
     close = round(sum(mut(adm, c, CY, CP) for c in loon), 2)
     ytd = round(sum(mut(adm, c, CY, p) for c in loon for p in range(1, CP + 1)), 2)
     prev_any = any(abs(mut(adm, c, PY, p)) > 0 for c in loon for p in range(1, 13))
+    hist_active = sum(1 for (y, p) in HIST if abs(sum(mut(adm, c, y, p) for c in loon)) >= 1)
     brows = [{"gl": glref(adm, c, 1, CP), "close": saldo(adm, c), "prev": saldo(adm, c, *HIST[0])} for c in bal
              if abs(saldo(adm, c)) >= 1 or abs(saldo(adm, c, *HIST[0])) >= 1]
     if abs(ytd) < 0.005 and not prev_any:
         st, detail = "na", "Geen personeelskosten dit en vorig jaar; loonjournaal niet van toepassing"
-    elif abs(close) < 0.005:
+    elif abs(close) < 0.005 and hist_active >= 2:
         st, detail = "err", f"Loonjournaal {MAAND[CP-1]} ontbreekt (YTD wel {eur(ytd,0)} aan personeelskosten)"
+    elif abs(close) < 0.005:
+        st, detail = "na", (f"Geen personeelskosten in {MAAND[CP-1]}; in {HIST_LABEL} ook niet of alleen incidenteel "
+                            f"(YTD {eur(ytd,0)}), dus geen maandelijks loonjournaal verwacht")
     else:
         st, detail = ("warn" if any(abs(r["close"]) >= 2500 for r in brows) else "ok"), f"Loonjournaal geboekt: {eur(close)}"
     return {"id": "loon", "cat": "periode", "status": st, "title": "Loonjournaal en loonbalansrekeningen", "detail": detail, "rows": brows, "close": close, "ytd": ytd,
@@ -568,7 +662,11 @@ def check_btw(adm):
     net = round(sum(r["close"] for r in rows), 2)
     # saldo hoort ongeveer gelijk te zijn aan de mutaties van het lopende aangiftetijdvak
     q_start = ((CP - 1) // 3) * 3 + 1 if BTW_TIJDVAK == "kwartaal" else CP
-    q_mut = round(sum(mut(adm, c, CY, p) for c in cs for p in range(q_start, CP + 1)), 2)
+    # De aangifte van het vorige tijdvak boekt Exact als boekingstype 50, in de eerste periode van
+    # het lopende tijdvak. Die boeking ruimt het oude saldo op en hoort dus niet bij de mutaties
+    # van het lopende tijdvak.
+    q_mut = round(sum(mut(adm, c, CY, p) - adm["per50"].get(c, {}).get((CY, p), 0.0)
+                      for c in cs for p in range(q_start, CP + 1)), 2)
     older = round(net - q_mut, 2)
     st = "na" if not rows else ("ok" if abs(older) < 250 else ("warn" if abs(older) < 5000 else "err"))
     return {"id": "btw", "cat": "periode", "status": st, "title": "Btw-positie",
@@ -614,12 +712,14 @@ def check_perioden(adm):
             "detail": detail, "rows": [r for r in out if not r["closed"]][:60],
             "n_open_close": len(close_open), "n_open_earlier": len(earlier_open)}
 
-def open_rows(items, close_end):
+def open_rows(items, close_end, sign):
+    """sign = -1 voor debiteuren (Cashflow/Receivables: een factuur is negatief), +1 voor crediteuren.
+    Een creditnota heeft het omgekeerde teken en telt dus negatief mee."""
     rows = []
     for r in items:
         dd = datetime.date.fromisoformat(r["due_date"][:10]) if r.get("due_date") else close_end
         days = (close_end - dd).days
-        rows.append({"id": r.get("account") or "", "name": clean(r.get("account_name")), "amt": round(abs(f(r["amount_dc"])), 2),
+        rows.append({"id": r.get("account") or "", "name": clean(r.get("account_name")), "amt": round(sign * f(r["amount_dc"]), 2),
                      "invoice": r.get("invoice_number"), "invoice_date": (r.get("invoice_date") or "")[:10], "due": (r.get("due_date") or "")[:10],
                      "days": max(days, 0), "description": (r.get("description") or "")[:50]})
     rows.sort(key=lambda x: (-x["days"], -x["amt"]))
@@ -636,10 +736,12 @@ def buckets(rows):
 def check_openposten(adm, kind, rows, gl_types, flow_codes, flow_sign):
     gl_saldo = round(sum(saldo(adm, c) for c in codes(adm, types=gl_types)), 2)
     tot = round(sum(r["amt"] for r in rows), 2)
-    signed = gl_saldo if kind == "debiteuren" else -gl_saldo
-    diff = round(signed - tot, 2)
-    # let op: open posten zijn een momentopname (nu), grootboek is einde close-maand -> verschil kan door boekingen ná de close-maand komen
+    # Open posten zijn een momentopname van nu. Vergelijk ze daarom met het grootboeksaldo van nu
+    # (einde maand plus de boekingen daarna), anders is elk verschil alleen tijdsverschil.
     after = round(sum(mut(adm, c, y, p) for c in codes(adm, types=gl_types) for (y, p) in adm["per"].get(c, {}) if (y, p) > (CY, CP)), 2)
+    gl_now = round(gl_saldo + after, 2)
+    signed = gl_now if kind == "debiteuren" else -gl_now
+    diff = round(signed - tot, 2)
     flow12 = abs(sum(mut(adm, c, y, p) for c in flow_codes for (y, p) in LAST13[1:]))
     dso = round(tot / flow12 * 365, 0) if flow12 > 0 else None
     b = buckets(rows)
@@ -654,8 +756,9 @@ def check_openposten(adm, kind, rows, gl_types, flow_codes, flow_sign):
     label = "Debiteuren" if kind == "debiteuren" else "Crediteuren"
     return {"id": kind, "cat": "open", "status": st, "title": f"{label}: openstaande posten en aansluiting grootboek",
             "detail": (f"Open {eur(tot,0)} ({len(rows)} posten), waarvan {eur(vervallen,0)} vervallen en {eur(b['> 90 dagen'],0)} ouder dan 90 dagen; "
-                       + ("grootboek sluit aan op de subadministratie" if abs(diff) < 1 else f"verschil grootboek (einde {MAAND[CP-1]}) en open posten (nu): {eur(diff)}")),
-            "rows": rows[:40], "total": tot, "gl_saldo": gl_saldo, "diff": diff, "after_close": after, "buckets": b, "vervallen": vervallen,
+                       + ("grootboek sluit aan op de open posten" if abs(diff) < 1 else
+                          f"grootboek (nu) wijkt {eur(diff)} af van de open posten: niet-gekoppelde ontvangsten of betalingen, of posten in een betaal- of incassobatch")),
+            "rows": rows[:40], "total": tot, "gl_saldo": gl_saldo, "gl_now": gl_now, "diff": diff, "after_close": after, "buckets": b, "vervallen": vervallen,
             "dso": dso, "n": len(rows)}
 
 def kpis(adm, checks):
@@ -668,10 +771,15 @@ def kpis(adm, checks):
             "n_ok": sum(1 for c in checks if c["status"] == "ok"), "n_na": sum(1 for c in checks if c["status"] == "na"),
             "n_lines_close": sum(1 for r in adm["lines"] if str(r["financial_year"]) == str(CY) and int(r["financial_period"]) == CP)}
 
+ALL_DEP = {"glaccounts", "gl_period", "gl_total"}
+DEPENDS = {"cons_rel_omzet": ALL_DEP | {"rev_rel"}, "cons_rel_inkoop": ALL_DEP | {"cost_rel"},
+           "outliers": ALL_DEP | {"lines"}, "debiteuren": ALL_DEP | {"recv"}, "crediteuren": ALL_DEP | {"pay"},
+           "voorz": ALL_DEP | {"recv"}}
+
 def analyse(adm, all_adms):
     close_end = datetime.date(CY + (CP // 12), CP % 12 + 1, 1) - datetime.timedelta(days=1)
-    recv_rows = open_rows(adm["recv"], close_end); pay_rows = open_rows(adm["pay"], close_end)
-    rev = codes(adm, REV_T); cost = codes(adm, COST_T)
+    recv_rows = open_rows(adm["recv"], close_end, -1); pay_rows = open_rows(adm["pay"], close_end, 1)
+    rev = codes(adm, REV_T); cost = cost_codes(adm)
     checks = [
         check_consistentie_gl(adm),
         check_consistentie_relaties(adm, "omzet"),
@@ -689,6 +797,12 @@ def analyse(adm, all_adms):
         check_openposten(adm, "debiteuren", recv_rows, {20}, rev, -1),
         check_openposten(adm, "crediteuren", pay_rows, {22}, cost, 1),
     ]
+    for c in checks:   # afgekapte bronbestanden maken de controle onbetrouwbaar
+        hit = [k for k in adm.get("truncated", []) if k in DEPENDS.get(c["id"], ALL_DEP)]
+        if hit:
+            c["status"] = "na"
+            c["detail"] = ("Niet te controleren: " + ", ".join(hit) + " is afgekapt op het rijmaximum van de query. "
+                           "Haal het bestand opnieuw op via de export (zonder limit) of in delen.")
     return {"name": adm["name"], "division": adm["division"], "checks": checks, "kpi": kpis(adm, checks),
             "pnl": adm["pnl"], "gl_count": len(adm["gl"]), "base_url": adm.get("base_url") or "https://start.exactonline.nl"}
 
@@ -697,6 +811,9 @@ def analyse(adm, all_adms):
 ADMS = []
 for _a in json.load(open(os.path.join(WORK, "admins.json"), encoding="utf-8")):
     _adm = load(_a["prefix"], _a["name"], int(_a["division"]))
+    _adm["truncated"] = truncated(_a["prefix"])
+    for _k in _adm["truncated"]:
+        print(f"WAARSCHUWING: {_a['prefix']}_{_k}.json heeft precies {LIMITS[_k]} rijen en is dus waarschijnlijk afgekapt.", file=sys.stderr)
     _base = str(_a.get("base_url") or "").rstrip("/")
     # alleen een Exact Online-startdomein (per land), anders de Nederlandse standaard
     _adm["base_url"] = _base if re.fullmatch(r"https://start\.exactonline\.[a-z]{2,3}(\.[a-z]{2})?", _base) else "https://start.exactonline.nl"

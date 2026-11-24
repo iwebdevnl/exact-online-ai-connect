@@ -67,7 +67,7 @@ periode.
   "service": "Financial",
   "entity": "GLAccounts",
   "division": {division},
-  "filters": { "Type": [32, 90] },
+  "filters": { "Type": [32, 60, 90] },
   "select": "Code,Description,Type,TypeDescription,BalanceType"
 }
 ```
@@ -80,7 +80,12 @@ periode.
 **Werkelijke tussenrekeningen hebben doorgaans deze Types:**
 - **Type 90** (General): uitzoekrekening, tussenrekening lonen, uitgestelde kosten/omzet,
   PSP-tussenrekening, incasso te ontvangen, de meeste tussenrekeningen.
-- **Type 32** (Other assets): sommige kruisposten.
+- **Type 32** (Other assets): sommige kruisposten. Hier staan ook deelnemingen, leningen en
+  rekening-courant; die horen niet op nul.
+- **Type 60** (Current portion of debt): in sommige rekeningschema's de rekeningen "nog te
+  ontvangen facturen" en "te betalen bedragen".
+
+Type 90 bevat ook resultatenrekeningen (`BalanceType` W); die vallen in stap 1b af.
 
 **Stap 1b, beoordeel álle balansrekeningen uit die set en gebruik omschrijving-trefwoorden
 alleen om te prioriteren.** Type 90 (General) bevat óók gewone grootboekrekeningen, maar een
@@ -113,19 +118,35 @@ niet een aangenomen bereik. Via ReportingBalance (aanbevolen, altijd actueel):
   "entity": "ReportingBalance",
   "division": {division},
   "filters": {
-    "GLAccountCode": "<code uit stap 1>",
+    "GLAccountCode": ["<code1 uit stap 1>", "<code2>", "<...>"],
     "ReportingYear": <jaar>
   },
   "select": "GLAccountCode,GLAccountDescription,ReportingPeriod,Amount,Type"
 }
 ```
 
-**CRUCIAAL, ReportingBalance bevat mutaties, NIET saldi:**
-Om het werkelijke saldo te bepalen: openingsbalans + SUM(alle mutaties alle periodes t/m huidig).
-Voor een snelle check: als de SUM van alle mutaties over ALLE periodes ≠ 0 voor een
-kruispostenrekening, dan zijn er openstaande posten. Neem de openingsbalans mee (de
-openingsbalans-periode / het beginsaldo), anders mis je een saldo dat uit een vorig jaar
-is meegenomen.
+Een array in `GLAccountCode` haalt meerdere rekeningen in één aanroep op (houd het bij een
+tiental per aanroep). Per rekening en periode kunnen er meerdere rijen zijn (per boekingstype
+en kostenplaats): tel ze op.
+
+**CRUCIAAL, ReportingBalance bevat mutaties, NIET saldi, en de openingsbalans zit er niet in.**
+Er bestaat geen periode 0 of beginsaldo-rij: met `ReportingYear` krijg je alleen de mutaties
+van dat jaar. Haal de openingsbalans van het lopende boekjaar apart op:
+
+```json
+{
+  "service": "Openingbalance",
+  "entity": "CurrentYear/AfterEntry",
+  "division": {division},
+  "filters": { "GLAccountCode": ["<code1 uit stap 1>", "<code2>", "<...>"] }
+}
+```
+
+Saldo = `Amount` uit de openingsbalans + SUM(`Amount`) uit ReportingBalance over de periodes
+tot en met de periode die je beoordeelt. Een rekening zonder rij in de openingsbalans begon het
+jaar op nul. Controleer je het vorige boekjaar, gebruik dan `PreviousYear/AfterEntry`. Sla je
+de openingsbalans over, dan mis je elk saldo dat uit een vorig jaar is meegenomen, en dat zijn
+bij tussenrekeningen juist de posten die zijn blijven hangen.
 
 **Uitzondering**: rekeningen voor uitgestelde kosten/omzet mogen bewust een saldo hebben bij
 doorlopende contracten. Wijst de omschrijving daarop (`uitgesteld`, `overloop`, `transitoria`),
@@ -154,6 +175,10 @@ gevonden codes mee in plaats van een bereik:
 }
 ```
 
+Zonder jaarfilter is de SUM over alle boekjaren voor een balansrekening het saldo van nu: de
+beginstand zit erin, je hoeft geen openingsbalans op te tellen. Zet je er wel een jaarfilter
+op, dan krijg je alleen de mutaties van dat jaar.
+
 **Waarom `t0.Type != 310`**: deze query heeft bewust geen jaarfilter en loopt dus over alle
 boekjaren heen. Type 310 zijn de jaarafsluitingsboekingen, die bij het afsluiten elke
 resultatenrekening van dat jaar tegen zichzelf wegboeken, waardoor een afgesloten jaar zonder
@@ -166,7 +191,9 @@ Bij status `syncing` geeft analyze_data incomplete data, val terug op ReportingB
 ### Tier-gate: op Essentials vervalt een deel van deze skill
 
 `analyze_data` en `list_available_tables` bestaan alleen op Trial en Analytics, en analyse kan
-per administratie uitstaan (`ADMINISTRATION_TIER_RESTRICTED`). Op Essentials (tier 2) of bij een
+per administratie uitstaan (`ADMINISTRATION_TIER_RESTRICTED`). Meldt `analyze_data`
+`SYNC_IN_PROGRESS`, dan wordt de analyse-omgeving nog ingericht: dat is tijdelijk en zegt niets
+over het abonnement, maar voor dit moment geldt dezelfde terugval. Op Essentials (tier 2) of bij een
 administratie zonder analyse vallen de categorieën 2, 3 en 4 hieronder weg: die draaien
 uitsluitend op analyze_data. Sla ze niet stil over, maar zeg tegen de gebruiker welke controles
 je wel en niet hebt kunnen doen, en gebruik voor de rest de REST-route:
@@ -203,11 +230,17 @@ Een factuur van € 50.000 op een rekening waar normaal € 500-facturen staan, 
     ],
     "groupBy": ["GLAccountCode", "GLAccountDescription"],
     "filters": [
-      { "column": "FinancialYear", "operator": "=", "value": <jaar> }
-    ]
+      { "column": "FinancialYear", "operator": "=", "value": <jaar> },
+      { "column": "Type", "operator": "!=", "value": 310 }
+    ],
+    "limit": 2000
   }
 }
 ```
+
+Geef altijd een `limit` mee die ruim boven het aantal rekeningen ligt: zonder `limit` krijg je
+100 rijen in willekeurige volgorde en de respons zegt niet dat er meer zijn. Krijg je precies
+het aantal van `limit` terug, dan is de lijst afgekapt.
 
 **Kies de drempel robuust.** De DSL kent alleen SUM, COUNT, AVG, MIN, MAX en COUNT_DISTINCT,
 dus er is geen standaarddeviatie beschikbaar: reken niet met spreiding. Een naïeve ratio-regel
@@ -230,11 +263,13 @@ Haal daarna de specifieke boekingen op voor nader onderzoek.
 
 Laat de database het zware werk doen in plaats van 5000 ruwe regels op te halen en met het oog
 te vergelijken, want bij grotere administraties valt data buiten zo'n limiet weg (stille misser).
-Aggregeer server-side op relatie + bedrag + datum, en alleen over de regels op de
-crediteurenrekeningen (`GLAccount.Type = 22`). Zo telt elke factuur één keer; zonder die
-beperking leveren gewone boekingen met meerdere gelijke regels (zelfde relatie, datum en bedrag
-op omzet- of btw-regels) valse dubbelen op. Draai dezelfde query daarna met `t1.Type = 20` voor
-de verkoopkant.
+Aggregeer server-side op relatie + bedrag + datum, en alleen over de factuurregels op de
+crediteurenrekeningen: rekeningtype `t1.Type = 22` en boekingstype `t0.Type` 30 of 31 (inkoop
+en creditnota inkoop). Zo telt elke factuur één keer. Zonder het rekeningtype leveren gewone
+boekingen met meerdere gelijke regels (zelfde relatie, datum en bedrag op kosten- of
+btw-regels) valse dubbelen op; zonder het boekingstype tellen ook de betalingen, betalings- en
+koersverschillen op de crediteurenrekening mee. Draai dezelfde query daarna met `t1.Type = 20`
+en `t0.Type` 20 of 21 voor de verkoopkant.
 
 **Tool: `analyze_data`**
 
@@ -255,6 +290,7 @@ de verkoopkant.
     "orderBy": [{ "column": "Aantal", "direction": "DESC" }],
     "filters": [
       { "column": "t1.Type", "operator": "=", "value": 22 },
+      { "column": "t0.Type", "operator": "IN", "values": [30, 31] },
       { "column": "FinancialYear", "operator": "=", "value": <jaar> }
     ],
     "limit": 200
@@ -265,7 +301,10 @@ de verkoopkant.
 **De DSL kent geen HAVING**, dus je kunt niet server-side op `COUNT > 1` filteren. Sorteer in
 plaats daarvan aflopend op de telling en negeer in de output alle rijen met Aantal 1. Omdat
 COUNT aflopend sorteert, staat elke echte dubbele boeking boven elke unieke regel, dus tot aan
-de limiet mis je niets.
+de limiet mis je niets. Staat er op de laatste rij nog een Aantal van 2 of meer, verhoog dan de
+limiet: er kunnen meer kandidaten zijn. Een treffer is een kandidaat, geen bewijs: twee losse
+aankopen bij dezelfde leverancier op dezelfde dag voor hetzelfde bedrag (tegoed opwaarderen,
+twee abonnementen) zien er hetzelfde uit.
 
 Voor elke kandidaat-combinatie haal je daarna de onderliggende regels op (EntryNumber,
 Description, factuurnummer) om te bevestigen of het echt een dubbel is. Houd rekening met
@@ -313,8 +352,10 @@ rekeningtypes, dus bepaal de betrokken rekeningen via hun `Type` en beoordeel da
 - **Crediteurensaldo positief** (leverancier is jou geld schuldig) → `Type` 22.
 
 Haal per relevant type de rekeningen op via GLAccounts (met `read_operation`) en controleer het
-cumulatieve saldo via ReportingBalance (openingsbalans + mutaties), net als bij de
-tussenrekeningen. Gebruik geen enkel `Type 40`-filter voor deze controles: Type 40 in
+cumulatieve saldo via de openingsbalans plus ReportingBalance, precies zoals in stap 2 van de
+tussenrekeningen. Voor het totaal van debiteuren en crediteuren is er een snellere weg:
+`Read/AgingOverview` geeft in één aanroep het totaal en de ouderdomsgroepen, en dat totaal is
+gelijk aan het grootboeksaldo. Gebruik geen enkel `Type 40`-filter voor deze controles: Type 40 in
 ReportingBalance duidt op bank-/kasboekingen en dekt debiteuren/crediteuren niet.
 
 ## Rapportage
@@ -368,9 +409,10 @@ minder, zie de tier-gate hierboven.
 | Tussenrekeningen via vast codebereik (1050-1099 e.d.) of op naam wegfilteren | GLAccounts op Type → codes uit de response in de saldo-query | Codebereiken verschillen per administratie |
 | Hardcoded GLAccountCodes | Altijd eerst GLAccounts opzoeken | Rekeningnummers variëren per administratie |
 | Outlier = MAX > 10× gemiddelde, of > 3× stdev | Absolute-bedragdrempel per rekening | De DSL kent geen STDDEV, en bij een gemiddelde rond nul markeert de ratio-regel bijna alles onterecht |
-| Dubbelen: 5000 regels ophalen en met het oog vergelijken | Server-side GROUP BY relatie+bedrag+datum op de crediteuren- of debiteurenregels (`t1.Type` 22 of 20), aflopend sorteren op de telling | De DSL heeft geen HAVING; COUNT aflopend sorteren zet elk dubbel bovenaan |
+| Dubbelen: 5000 regels ophalen en met het oog vergelijken | Server-side GROUP BY relatie+bedrag+datum op de factuurregels van crediteuren of debiteuren (`t1.Type` 22 met `t0.Type` 30/31, of `t1.Type` 20 met `t0.Type` 20/21), aflopend sorteren op de telling | De DSL heeft geen HAVING; COUNT aflopend sorteren zet elk dubbel bovenaan |
 | SUM over een afgesloten boekjaar geeft de mutaties | Sluit `t0.Type = 310` uit | De jaarafsluiting boekt elke resultatenrekening van dat jaar tegen zichzelf weg |
-| analyze_data SUM = saldo | analyze_data SUM = netto mutaties | Voor actueel saldo: ReportingBalance (openingsbalans + mutaties) |
+| analyze_data SUM met jaarfilter = saldo | Met jaarfilter: alleen de mutaties van dat jaar. Zonder jaarfilter: het saldo van een balansrekening | Via REST: openingsbalans (`Openingbalance`, `CurrentYear/AfterEntry`) + ReportingBalance |
+| ReportingBalance van een jaar bevat de beginstand | Nee, alleen mutaties; er is geen periode 0 | Openingsbalans apart ophalen |
 | analyze_data altijd actueel | analyze_data kan status 'syncing' hebben | Check list_available_tables, val terug op ReportingBalance |
 | analyze_data beschikbaar op elke tier | Alleen op Trial en Analytics | Op Essentials vervallen categorie 2, 3 en 4 |
 | `read_operation` levert onbeperkt records | Maximaal 60 per pagina | Blader met `page_token` zolang er een `next_page` is |

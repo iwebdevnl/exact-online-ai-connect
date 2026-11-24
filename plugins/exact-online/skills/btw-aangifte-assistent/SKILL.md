@@ -58,6 +58,7 @@ Gebruik het Returns endpoint om de ingediende of concept-aangifte op te halen.
   "service": "Read",
   "entity": "Returns",
   "division": {division},
+  "filters": { "Type": 31, "Year": <jaar> },
   "select": "DocumentID,Period,Year,Status,Amount,Description,Frequency,DueDate,Type"
 }
 ```
@@ -76,7 +77,15 @@ de ruwe waarde en trek er geen conclusie uit.
 **Type-waarden**: 31 = BTW-aangifte, 32 = ICP-opgave, 146 = Loonheffing
 **Frequency**: M = Maandelijks, Q = Per kwartaal, Y = Jaarlijks
 
-Filter op Year en Period die overeenkomen met de gewenste aangifteperiode, en Type = 31 voor BTW.
+Filter op `Type` 31 en `Year`, en kies daarna de aangifte van het gewenste tijdvak. Let op
+`Period`: dat is het volgnummer van het tijdvak, geen boekperiode. Bij `Frequency` Q is het het
+kwartaal (1 tot en met 4, dus Q3 = `Period` 3 en niet 7 tot en met 9), bij M de maand.
+
+`Amount` is het saldo van de aangifte: negatief is te betalen, positief is terug te ontvangen.
+Dat is hetzelfde teken als de som van de BTW-rekeningen in stap 4.
+
+Komt er geen aangifte terug (nog niet opgemaakt, of de aangifte loopt buiten Exact om), zeg dat
+dan en doe de rest van de controle zonder de vergelijking met `Amount`.
 
 ### Stap 3: Haal de BTW-grootboekrekeningen op
 
@@ -98,9 +107,16 @@ BTW-rekeningen hebben `GLAccount.Type = 24` (VAT). Filter daarop, niet op rekeni
 Zo krijg je alle BTW-rekeningen, ongeacht het gebruikte rekeningschema. Typische rubrieken
 (de rekeningnummers verschillen per administratie):
 - Af te dragen BTW hoog/laag tarief (rubriek 1a/1b)
-- Af te dragen BTW ICP-verwervingen (rubriek 4a)
-- Af te dragen verlegde BTW (rubriek 4b)
+- Af te dragen BTW privégebruik (rubriek 1d)
+- Af te dragen BTW die naar jou is verlegd, binnenland (rubriek 2a)
+- Af te dragen BTW leveringen en diensten uit landen buiten de EU (rubriek 4a)
+- Af te dragen BTW leveringen en diensten uit landen binnen de EU, de intracommunautaire
+  verwervingen (rubriek 4b)
 - Te vorderen (voor)belasting (rubriek 5b)
+
+Een administratie die in andere EU-landen btw afdraagt (afstandsverkopen, OSS) heeft daar eigen
+BTW-rekeningen voor, vaak tientallen. Die horen niet in de Nederlandse aangifte: houd ze apart
+en laat de gebruiker bevestigen welke rekeningen meetellen.
 
 **Bewaar de gevonden `Code`-waarden en koppel ze aan een rubriek.** Leid de rubriek af uit de
 `Description`, laat de indeling bij twijfel door de gebruiker bevestigen, en gebruik in alle
@@ -136,24 +152,30 @@ Dit is de kern van de controle. Gebruik ReportingBalance als primaire bron (alti
 
 Een array in een filter wordt een OR-conditie, dus zo haal je precies de rekeningen uit stap 3 op.
 
-**Let op de limiet van 60 records.** `read_operation` geeft maximaal 60 rijen per call, en
-ReportingBalance levert een rij per combinatie van rekening, periode en Type. Bij een kwartaal
-met meerdere BTW-rekeningen is 60 snel bereikt, en een afgekapt resultaat geeft een BTW-positie
-die klopt op het eerste gezicht en toch te laag is. Tel de rijen: krijg je er precies 60, splits
-de call dan op per rekening of per periode en tel de deelresultaten op. Controleer daarna of je
-voor elke rekening uit stap 3 en elke periode in de aangifteperiode data hebt.
+**Let op de paginering.** `read_operation` geeft 60 rijen per pagina en haalt zonder `top` zelf
+tot drie pagina's op (180 rijen). ReportingBalance levert minstens een rij per combinatie van
+rekening, periode en Type, soms meerdere (per kostenplaats): tel ze altijd op. Bij veel
+BTW-rekeningen is 180 snel bereikt, en een afgekapt resultaat geeft een BTW-positie die op het
+eerste gezicht klopt en toch te laag is. Staat er `data_completeness.has_more: true` of een
+`next_page.page_token` in de respons, blader dan door met `page_token` of splits de call op per
+periode, en tel de delen op.
 
 **CRUCIAAL, het Type-veld op ReportingBalance**:
 
-ReportingBalance groepeert mutaties per dagboektype. De Type-codes zijn:
+ReportingBalance groepeert mutaties per boekingstype. De Type-codes zijn:
 - **Type 20**: Verkoopboekingen (reguliere BTW op verkoop)
 - **Type 21**: Creditnota's verkoop
-- **Type 30**: Inkoopboekingen (reguliere BTW op inkoop + ICP)
-- **Type 40**: Bank-/kasboekingen
-- **Type 50**: Memoriaalboekingen (bevat BTW-afdrachtboekingen van VORIGE periodes)
+- **Type 30**: Inkoopboekingen (voorbelasting, en de verlegde BTW van rubriek 2a, 4a en 4b)
+- **Type 31**: Creditnota's inkoop
+- **Type 40**: Bank-/kasboekingen (BTW die rechtstreeks op een bankregel is geboekt)
+- **Type 50**: De BTW-aangifteboeking. Exact maakt die bij het opmaken van de aangifte en boekt
+  hem in het memoriaal, in de eerste periode ná het tijdvak (de aangifte over Q2 staat dus in
+  periode 7). Hij boekt de BTW-rekeningen van het vorige tijdvak leeg tegen de Belastingdienst.
+- **Type 90**: Overige memoriaalboekingen (handmatige BTW-correcties)
 
-**Filter Type 50 uit** bij het berekenen van de BTW-positie van de huidige periode.
-Type 50 bevat de tegenboeking van de vorige BTW-aangifte en vertekent het beeld.
+**Tel alle Types mee behalve Type 50** bij het berekenen van de BTW-positie van het tijdvak.
+Type 50 is de afrekening van het vórige tijdvak en vertekent het beeld. Een Type weglaten omdat
+het niet in een rijtje staat (31, 40, 90) maakt de positie te hoog of te laag.
 
 **Via analyze_data (als beschikbaar en gesynchroniseerd)**:
 
@@ -203,14 +225,19 @@ Haal altijd de werkelijke BTW-codes op uit de administratie:
   "service": "Vat",
   "entity": "VATCodes",
   "division": {division},
-  "select": "Code,Description,Percentage,EUSalesListing,GLToPayCode,GLToClaimCode"
+  "select": "Code,Description,Percentage,Charged,EUSalesListing,GLToPayCode,GLToClaimCode"
 }
 ```
 
 **Let op**:
 - Service is `Vat` (NIET `Financial`)
-- Het veld `TransactionType` bestaat NIET op VATCodes
+- De velden `TransactionType` en `VatTransactionType` bestaan NIET op VATCodes
 - Gebruik `EUSalesListing` om ICP-gerelateerde codes te identificeren
+- `Charged: true` betekent dat de BTW bij deze code wordt verlegd (leveringen en diensten uit
+  het buitenland, binnenlandse verlegging): de BTW wordt dan op `GLToPayCode` afgedragen en op
+  `GLToClaimCode` teruggevorderd
+- `Percentage` is een fractie (0,21 voor 21%); `Code` heeft spaties achteraan
+- `GLToPayCode` en `GLToClaimCode` zijn leeg bij codes zonder BTW-bedrag (0%, export, ICP)
 
 Dit is nodig om ICP-leveringen, verlegd BTW, en andere speciale situaties te identificeren.
 
@@ -220,16 +247,65 @@ Bereken de BTW-positie door de ReportingBalance-data te groeperen (excl. Type 50
 de **rubriek die je in stap 3 aan elke rekening hebt toegekend**, niet op rekeningnummer: welke
 nummers een administratie gebruikt ligt niet vast, welke rubriek een rekening bedient wel.
 
-| Rubriek | Berekening |
+Per rubriek is het bedrag de SUM(Amount) over de rekeningen van die rubriek, over alle Types
+behalve 50. Toon de uitsplitsing per Type als toelichting (verkoop, creditnota's, inkoop, bank,
+memoriaal), niet als selectie.
+
+| Rubriek | Rekeningen |
 |---------|------------|
-| 1a - Verschuldigde BTW hoog tarief | SUM(Amount) over de rekeningen die je als "af te dragen BTW hoog tarief" hebt geclassificeerd, Type 20 + 21 |
-| 1b - Verschuldigde BTW laag tarief | SUM(Amount) over de rekeningen "af te dragen BTW laag tarief", Type 20 + 21 |
-| 4a - ICP verwervingen | SUM(Amount) over de rekeningen "af te dragen BTW ICP-verwervingen", Type 30 |
-| 4b - Verlegde BTW | SUM(Amount) over de rekeningen "af te dragen verlegde BTW", Type 30 |
-| 5b - Voorbelasting | SUM(Amount) over de rekeningen "te vorderen (voor)belasting", Type 30 + 40 |
-| Per saldo | 1a + 1b + 4a + 4b + 5b (negatief = te betalen, positief = terug te ontvangen) |
+| 1a - Verschuldigde BTW hoog tarief | "af te dragen BTW hoog tarief" |
+| 1b - Verschuldigde BTW laag tarief | "af te dragen BTW laag tarief" |
+| 1d - Privégebruik | "af te dragen BTW privégebruik" |
+| 2a - Naar jou verlegd, binnenland | "af te dragen verlegde BTW" |
+| 4a - Uit landen buiten de EU | "af te dragen BTW leveringen/diensten buiten de EU" |
+| 4b - Uit landen binnen de EU | "af te dragen BTW leveringen/diensten binnen de EU" |
+| 5b - Voorbelasting | "te vorderen (voor)belasting" |
+| Per saldo | som van alle rubrieken (negatief = te betalen, positief = terug te ontvangen) |
 
 Vergelijk het per-saldo bedrag met het Amount-veld uit de Returns.
+
+**Rondrekening per BTW-code (alleen met analyse).** Controleer of de grondslag maal het tarief
+de geboekte BTW oplevert. In TransactionLines staat de BTW-code zowel op de omzet- of
+kostenregel (de grondslag) als op de BTW-regel zelf; splits die met het rekeningtype:
+
+```json
+{
+  "division": {division},
+  "query": {
+    "table": "Financial/TransactionLines",
+    "joins": [{ "table": "Financial/GLAccounts", "type": "INNER",
+                "on": { "leftColumn": "GLAccountCode", "rightColumn": "Code" } }],
+    "groupBy": ["t0.VATCode", "t0.VATPercentage", "t0.Type"],
+    "aggregations": [
+      { "function": "SUM", "column": "t0.AmountDC", "alias": "Grondslag",
+        "where": [{ "column": "t1.Type", "operator": "!=", "value": 24 }] },
+      { "function": "SUM", "column": "t0.AmountDC", "alias": "BTW",
+        "where": [{ "column": "t1.Type", "operator": "=", "value": 24 }] }
+    ],
+    "filters": [
+      { "column": "t0.FinancialYear", "operator": "=", "value": <jaar> },
+      { "column": "t0.FinancialPeriod", "operator": ">=", "value": <beginperiode> },
+      { "column": "t0.FinancialPeriod", "operator": "<=", "value": <eindperiode> },
+      { "column": "t0.VATCode", "operator": "IS NOT NULL" },
+      { "column": "t0.Type", "operator": "!=", "value": 50 }
+    ],
+    "limit": 200
+  }
+}
+```
+
+- `VATPercentage` is een fractie (0,21). Per rij hoort `Grondslag × VATPercentage` gelijk te
+  zijn aan `BTW`, op centen afronding na. `VATCode` kan spaties achteraan hebben.
+- Bij een code waarbij de BTW wordt verlegd (`Charged: true` in stap 5) is de kolom `BTW` 0:
+  de BTW-regels van die boekingen dragen geen code. Vergelijk daar
+  `Grondslag × VATPercentage` met de mutatie op de `GLToPayCode`-rekening uit stap 4; hetzelfde
+  bedrag hoort als voorbelasting op de `GLToClaimCode`-rekening te staan.
+- De som van `BTW` over de verkooptypes (20 en 21) hoort gelijk te zijn aan de mutatie op de
+  rekeningen van rubriek 1a en 1b. Een verschil wijst op een BTW-bedrag dat handmatig is
+  aangepast of zonder code is geboekt.
+
+Zonder analyse is de rondrekening niet te maken (dat vraagt alle boekingsregels van het
+tijdvak); zeg dat en beperk je tot de aansluiting per rekening.
 
 **Tolerantie**: werk relatief, niet met een vast bedrag. Een afwijking tot circa 0,1% van het
 totaal verschuldigde BTW-bedrag is doorgaans afronding over veel boekingsregels. Hanteer daarbij
@@ -238,17 +314,27 @@ een ondergrens van een paar euro, zodat een kleine administratie niet op een afw
 hebt getoetst, zodat de gebruiker de beoordeling kan navolgen. Alles daarboven onderzoek je
 regel voor regel.
 
-**ICP-boekingen**: Bij ICP verwervingen (4a/4b) wordt de BTW zowel als verschuldigd als
-aftrekbaar geboekt, op de bijbehorende rekeningen uit stap 3. Het netto-effect in de aangifte
-is € 0, maar de bruto bedragen moeten wel kloppen.
+**Verlegde BTW**: Bij leveringen en diensten uit het buitenland (4a buiten de EU, 4b binnen de
+EU) en bij binnenlands verlegde BTW (2a) wordt de BTW zowel als verschuldigd als aftrekbaar
+geboekt, op de bijbehorende rekeningen uit stap 3. Het netto-effect in de aangifte is € 0, maar
+de bruto bedragen moeten wel kloppen. Leveringen náár andere EU-landen (ICP, rubriek 3b) hebben
+geen BTW-bedrag; die herken je aan `EUSalesListing` op de BTW-code.
 
 ### Stap 7: Check openstaande items
 
 Controleer factoren die de aangifte nog kunnen beïnvloeden:
 
-1. **BTW-afdrachtboekingen (Type 50)**: Controleer of de memoriaalboekingen in de periode
-   de BTW-afdracht van het vorige kwartaal bevatten. Het saldo van alle BTW-rekeningen
-   na deze boeking moet (nagenoeg) nul zijn voor de vorige periode.
+1. **De aangifteboeking (Type 50)**: de Type 50-regels in de eerste periode van het tijdvak
+   zijn de aangifte over het vórige tijdvak. Hun som over de BTW-rekeningen hoort gelijk te
+   zijn aan het `Amount` van die vorige aangifte (met omgekeerd teken), en het saldo van de
+   BTW-rekeningen over het vorige tijdvak is daarna (nagenoeg) nul.
+
+   **Nagekomen boekingen**: is de aangifte van het tijdvak dat je controleert al opgemaakt,
+   haal dan de Type 50-regels op uit de eerste periode ná het tijdvak (ReportingBalance met
+   `"Type": 50`, of `analyze_data` met `Type = 50`). Per BTW-rekening hoort dat bedrag de
+   mutatie van het tijdvak precies weg te boeken. Blijft er per rekening een verschil over,
+   dan is er na het opmaken van de aangifte nog in het tijdvak geboekt: dat is het bedrag
+   voor een suppletie of voor de volgende aangifte. Noem de rekening en het bedrag.
 
 2. **Openstaande boekingsvoorstellen**: Facturen die nog niet geboekt zijn maar in de periode vallen.
    Tel ze met `read_operation` op service `Documents`, entity `Documents`, filter
@@ -272,8 +358,8 @@ Stand per [datum] | Aangifte status: [Concept/Ingediend/Verwerkt]
    Verkoop:       € 54.700,99
    Creditnota's:  € -6.870,65
 
-[OK] ICP verwervingen (4a):               € 12.073,14
-[OK] Verlegde BTW (4b):                   €  8.627,39
+[OK] Uit landen buiten de EU (4a):        € 12.073,14
+[OK] Uit landen binnen de EU (4b):        €  8.627,39
    Totaal verschuldigd:                    € 68.530,87
 
 [OK] Voorbelasting 9% (5b):               €     81,00
@@ -299,20 +385,23 @@ Aanbevelingen:
 - **Factuurdatum vs boekperiode**: Een factuur van 31 maart die in april wordt geboekt hoort
   bij Q1 maar staat misschien in Q2, signaleer dit
 - **Verlegde BTW**: Controleer dat bij verlegde BTW zowel de verschuldigde als de te vorderen BTW correct zijn geboekt
-- **Memoriaalboekingen (Type 50)**: Bevat altijd de BTW-afdracht van de VORIGE periode.
-  Deze moet worden uitgefilterd bij de controle van de huidige periode.
+- **De aangifteboeking (Type 50)**: de afrekening van het VORIGE tijdvak, geboekt in de eerste
+  periode van het huidige. Deze moet worden uitgefilterd bij de controle van het huidige
+  tijdvak.
 
 ## API-gedrag om rekening mee te houden
 
 | Punt | Toelichting |
 |------|-------------|
 | VATCodes zit in de `Vat`-service | Niet in `Financial` |
-| `TransactionType` bestaat niet op VATCodes | Gebruik `EUSalesListing` om ICP-gerelateerde codes te herkennen |
+| `TransactionType` bestaat niet op VATCodes | Gebruik `EUSalesListing` om ICP-gerelateerde codes te herkennen en `Charged` voor verlegde BTW |
 | Returns heeft `Frequency`, niet `ReportingFrequency` | Het veld heet Frequency |
 | BTW-rekeningen herken je aan `GLAccount.Type = 24` | Levert dat niets op, neem `GLToPayCode`/`GLToClaimCode` van de VATCodes. Nooit een nummerbereik. Type 12 = Bank en Type 22 = Crediteuren zijn nooit BTW-rekeningen |
 | analyze_data: `VATAmountDC` bestaat niet op TransactionLines | Sommeer `AmountDC` over de BTW-rekeningen; `AmountVATFC` en `AmountVATBaseFC` zijn transactievaluta |
 | TransactionLines zit in de `Financialtransaction`-service | Niet in `Financial`, bij gebruik via `read_operation` |
-| `read_operation` levert maximaal 60 records | Splits de call op zodra je precies 60 rijen terugkrijgt |
+| `read_operation` levert 60 records per pagina, zonder `top` tot drie pagina's | Blader door met `page_token` zolang `data_completeness.has_more` true is |
+| Returns: `Period` is het volgnummer van het tijdvak | Bij `Frequency` Q het kwartaal (1-4), niet de boekperiode |
+| ReportingBalance Type 50 is de BTW-aangifteboeking | Geen gewoon memoriaal (dat is Type 90); tel alle Types mee behalve 50 |
 | analyze_data en list_available_tables bestaan niet op Essentials | Alleen op Trial en Analytics, en per administratie kan analyse uitstaan. Doe de controle dan volledig via ReportingBalance |
 | `division` bij elke aanroep | Altijd expliciet meesturen; de server kan niet zien uit welk gesprek een aanroep komt |
 
@@ -323,4 +412,4 @@ Aanbevelingen:
 - Gebruik € Nederlands formaat (€ 1.234,56)
 - Geef concrete aanbevelingen bij afwijkingen
 - Bij afwijkingen buiten de tolerantie: adviseer contact met accountant
-- Leg uit dat Type 50 memoriaalboekingen de BTW-afdracht van vorige periodes bevatten
+- Leg uit dat Type 50 de aangifteboeking van het vorige tijdvak is en daarom niet meetelt

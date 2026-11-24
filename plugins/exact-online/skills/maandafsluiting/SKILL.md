@@ -31,9 +31,9 @@ De volledige lijst controles, met drempels, staat in `references/controles.md`.
   een kwartaal noemt. Nooit de lopende maand beoordelen.
 - **Classificeren op rekeningtype** (`GLAccount.Type`, `BalanceType`, `BalanceSide`),
   nooit op vaste grootboeknummers of dagboeknummers. Alleen voor tussenrekeningen,
-  rekening-courant en voorzieningen, waarvoor Exact geen eigen type heeft, zoek je
-  aanvullend op trefwoorden in de omschrijving van balansrekeningen; toon die lijst ter
-  bevestiging.
+  rekening-courant en voorzieningen, waarvoor Exact geen eigen type heeft of waarvoor
+  het type (65, Intercompany) vaak niet wordt gebruikt, zoek je aanvullend op
+  trefwoorden in de omschrijving van balansrekeningen; toon die lijst ter bevestiging.
 - **Alleen lezen.** Deze skill doet geen `write_operation`. Correctieboekingen benoem je
   hoogstens als voorstel; concept-e-mails geef je als tekst in de chat.
 - **Periodes sluiten doet de gebruiker zelf in Exact.** De koppeling heeft daar geen
@@ -79,7 +79,8 @@ gebruikt voor de deeplinks in het dashboard.
 Haal per administratie de bestanden op volgens `references/queries.md` (Q0 eerst, dan
 `glaccounts`, `gl_period`, `gl_total`, `lines`, `rev_rel`, `cost_rel`, `recv`, `pay`,
 `bankentries`, `journals`, `assets`, `journalstatus`, `pnl`). Schrijf elk resultaat
-letterlijk weg; omzetten van kolomnamen is niet nodig.
+letterlijk weg; omzetten van kolomnamen is niet nodig. Let op de rijlimiet:
+`analyze_data` kapt stil af op `limit`, zie de afspraken bovenaan `queries.md`.
 
 ## Stap 2: controles berekenen
 
@@ -162,6 +163,9 @@ checklist in de chat. Bouw het dashboard niet met de hand na.
 - Open posten zijn een momentopname van vandaag, het grootboek staat op het einde van de
   maand.
 - De analyse-database kan tot 24 uur achterlopen op Exact.
+- De laatste bankstand per dagboek is het afschrift met de hoogste periode en daarbinnen
+  het hoogste boekstuknummer. Zijn afschriften niet op volgorde geboekt, dan kan dat een
+  ander afschrift zijn dan het laatste in de tijd.
 - Periodes zijn `FinancialPeriod`; een vierwekenadministratie (dertien periodes) past
   niet op maanden: meld dat en overleg.
 - Spiegelen van rekening-courant gebeurt op naam van de tegenpartij in de omschrijving;
