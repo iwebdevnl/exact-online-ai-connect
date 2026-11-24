@@ -48,7 +48,9 @@ Stap 6  Optioneel         SEPA-betaalbestand (pain.001)
 - **Verlopen posten meenemen**: standaard ja, apart getoond.
 - **Kortingen benutten**: standaard ja, posten waarvan de kortingsdatum in de periode valt komen
   in het voorstel, ook als de vervaldatum later is.
-- **Eigen betaalrekening** (alleen nodig voor een betaalbestand): IBAN, eventueel BIC.
+- **Eigen betaalrekening** (alleen nodig voor een betaalbestand): IBAN, eventueel BIC. Elke post
+  draagt in `BankAccountNumber` de eigen rekening waarvan Exact zou betalen; stel die voor en laat
+  de gebruiker hem bevestigen.
 
 ## Stap 2: openstaande crediteuren ophalen
 
@@ -64,7 +66,7 @@ en filtert alleen op een beperkte set velden (onder andere `Status`, `Account`, 
   "entity": "Cashflow/Payments",
   "division": 123456,
   "filters": {"Status": [20, 30]},
-  "select": "ID,Account,AccountCode,AccountName,AccountBankAccountID,AccountBankAccountNumber,AmountDC,AmountFC,Currency,AmountDiscountFC,DiscountDueDate,PaymentDiscountPercentage,DueDate,InvoiceDate,InvoiceNumber,YourRef,Description,EntryNumber,EntryID,PaymentMethod,PaymentReference,PaymentSelected,Status,TransactionIsReversal"
+  "select": "ID,Account,AccountCode,AccountName,AccountBankAccountID,AccountBankAccountNumber,BankAccountNumber,AmountDC,AmountFC,Currency,AmountDiscountFC,DiscountDueDate,PaymentDiscountPercentage,DueDate,InvoiceDate,InvoiceNumber,YourRef,Description,EntryNumber,EntryID,PaymentMethod,PaymentReference,PaymentSelected,Status,TransactionType,TransactionIsReversal"
 }
 ```
 
@@ -73,17 +75,22 @@ dan alle vervolgpagina's op voordat je iets optelt.
 
 | Veld | Gebruik |
 |------|---------|
-| `Status` | 20 open, 30 al geselecteerd voor betaling (kan al in een betaalbatch of bankopdracht zitten) |
+| `Status` | 20 open, 30 al geselecteerd voor betaling (kan al in een betaalbatch of bankopdracht zitten). 40 is verwerkt in een betaal- of incasso-opdracht maar nog niet afgeletterd: die posten staan nog open in de boeken en horen niet in dit voorstel; 50 is afgeletterd |
 | `AmountFC`, `Currency` | te betalen bedrag in de factuurvaluta |
 | `AmountDC` | bedrag in de valuta van de administratie, voor totalen |
-| `DueDate` | vervaldatum |
-| `DiscountDueDate`, `AmountDiscountFC`, `PaymentDiscountPercentage` | kortingstermijn en kortingsbedrag |
+| `DueDate` | vervaldatum, als ISO-datum (`2026-11-30T00:00:00.000Z`) |
+| `DiscountDueDate`, `AmountDiscountFC`, `PaymentDiscountPercentage` | kortingstermijn en kortingsbedrag; zonder kortingsafspraak `null` en 0 |
 | `PaymentMethod` | `B` op rekening (zelf betalen), `I` incasso door de leverancier, `V` creditcard, `K` kas |
-| `AccountBankAccountID`, `AccountBankAccountNumber` | de bankrekening van de leverancier op deze post |
+| `AccountBankAccountID`, `AccountBankAccountNumber` | de hoofdrekening van de leverancier. Leeg als de relatie geen bankrekening heeft, en dat komt veel voor (leveranciers die per incasso of creditcard worden betaald) |
+| `BankAccountNumber` | de eigen rekening waarvan betaald wordt |
+| `TransactionType` | 30 inkoopfactuur, 31 creditnota, 90 memoriaalpost op de leverancier |
 | `YourRef` | factuurnummer van de leverancier, voor de betaalomschrijving |
 
-Creditnota's hebben het tegengestelde teken van facturen. Bepaal het teken van een factuur uit de
-data (de meeste regels in de lijst) en reken niet op een vaste conventie.
+Het teken: een open inkoopfactuur staat met een **positief** `AmountDC` en `AmountFC`, een
+creditnota negatief. Leun voor het onderscheid op `TransactionType` (30 of 31), niet alleen op het
+teken. `TransactionAmountDC` is het geboekte bedrag en heeft het omgekeerde teken; reken daar niet
+mee. Voor debiteuren (`Cashflow/Receivables`) is het precies andersom: daar staat een open factuur
+negatief.
 
 **Grote sets: `analyze_data` op `Cashflow/Payments`.** Bij honderden open posten mag je de
 totalen per vervaldatum, valuta en leverancier met `analyze_data` maken (bijvoorbeeld
@@ -118,12 +125,16 @@ per aanroep:
 }
 ```
 
+Een leeg `AccountBankAccountNumber` op de post betekent in de praktijk dat er ook in `BankAccounts`
+geen rij voor die leverancier is. Staat er wel een rij, dan is dat de rekening voor het
+betaalbestand. `BICCode`, `BankAccountHolderName` en `ModifierFullName` zijn vaak leeg.
+
 Waarschuw, per leverancier:
 
 | Signaal | Herkenning | Waarschuwing |
 |---------|-----------|--------------|
 | Geen rekening | `AccountBankAccountNumber` leeg en geen rij in `BankAccounts` | "Geen IBAN bekend, niet betaalbaar" |
-| Geblokkeerd | `Blocked = true` op de rekening van de post | "Rekening geblokkeerd in Exact" |
+| Geblokkeerd | `Blocked = true` op de rekening van de post | "Rekening geblokkeerd in Exact". Exact zet een rekening die het zelf aanmaakte (uit een bankafschrift of een gescande factuur) vaak op geblokkeerd tot iemand hem vrijgeeft; `Created` gelijk aan `Modified` en een lege `ModifierFullName` wijzen daarop. Behandel het als "nog niet gecontroleerd", niet als onbelangrijk |
 | Recent gewijzigd of nieuw | `Created` of `Modified` binnen 30 dagen voor de peildatum | "Bankgegevens recent gewijzigd op {datum} door {naam}: controleer telefonisch bij de leverancier via een bekend nummer voordat je betaalt" |
 | Meerdere rekeningen | meer dan één rij, of de rekening op de post is niet `Main` | "Post staat op een andere rekening dan de hoofdrekening" |
 | Afwijkende tenaamstelling | `BankAccountHolderName` gevuld en duidelijk anders dan `AccountName` | "Tenaamstelling wijkt af" |

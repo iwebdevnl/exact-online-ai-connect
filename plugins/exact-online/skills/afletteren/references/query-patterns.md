@@ -39,6 +39,10 @@ De queries hieronder zijn dus een versneller voor de scan, geen vervanging. Voor
 grote datasets. De DSL gaat altijd onder een `query`-wrapper. Ondersteunde aggregaties: SUM,
 COUNT, AVG, MIN, MAX, COUNT_DISTINCT.
 
+Stuur bij elke `analyze_data`-aanroep `"ignore_context": true` mee (naast `division` en `query`).
+Heb je eerder in het gesprek een relatie opgezocht, dan filtert de analyse anders stil op die ene
+relatie en krijg je een leeg of te klein resultaat; het antwoord meldt dat in `context_applied`.
+
 Drie dingen om te weten:
 
 - De analysegegevens lopen achter op de administratie: het antwoord noemt in `data_as_of` tot
@@ -60,7 +64,7 @@ Drie dingen om te weten:
   "query": {
     "table": "Cashflow/Receivables",
     "filters": [
-      {"column": "Status", "operator": "IN", "values": [20, 30]}
+      {"column": "Status", "operator": "IN", "values": [20, 30, 40]}
     ],
     "select": ["AccountName", "AmountDC", "InvoiceNumber", "EntryNumber", "DueDate", "Status"],
     "orderBy": [{"column": "DueDate", "direction": "ASC"}],
@@ -69,7 +73,8 @@ Drie dingen om te weten:
 }
 ```
 
-Voor crediteuren: tabel `Cashflow/Payments`. Let op het teken: in `Cashflow/Receivables` staat
+Status 40 is een factuur in een lopende incasso- of betaalopdracht: nog open, dus hij hoort erbij;
+status 50 is afgeletterd. Voor crediteuren: tabel `Cashflow/Payments`. Let op het teken: in `Cashflow/Receivables` staat
 een open verkoopfactuur met een negatieve `AmountDC` (in `Read/ReceivablesList` is `Amount` dan
 positief), in `Cashflow/Payments` staat een open inkoopfactuur positief. Gebruik deze tabellen om
 kandidaten te vinden en neem bedragen voor een voorstel uit de open-postenlijst en de

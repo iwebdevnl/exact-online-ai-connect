@@ -14,8 +14,10 @@ Hoort bij Stap 2 en Stap 3 van `SKILL.md`. Lees dit bij de eerste factuur van ee
 
 Zo herken je de Scan & Herken-XML: `_invoice_summary` heeft één regel met als omschrijving
 "Leverancier - factuurnummer", geen aantal en geen dienstperiode, en `missing_for_booking` bevat
-`line_vat_percent` en `due_date`. Een echte e-factuur draagt de werkelijke factuurregels en
-`missing_for_booking` is leeg of bijna leeg.
+`line_vat_percent` en `due_date` (meestal ook `payment_reference`). Die ene regel draagt het
+subtotaal van de hele factuur, ook als de factuur zelf meerdere regels heeft. Een echte e-factuur
+draagt de werkelijke factuurregels en `missing_for_booking` is leeg of bijna leeg; hij is vaak veel
+groter dan 2 KB omdat de PDF erin is ingebed.
 
 Bij een echte e-factuur zonder `service_period` op de regels: lees ook de XML zelf en zoek naar
 `cac:InvoicePeriod` met `cbc:StartDate` en `cbc:EndDate`, op kopniveau en binnen
@@ -57,6 +59,11 @@ Scan & Herken koppelt een voorstel soms aan een nieuw aangemaakte relatie ("Voor
 terwijl de historie op een bestaande kaart staat ("Voorbeeld Inc."). Boek dan op de kaart met de
 historie en adviseer de gebruiker de dubbele kaart samen te voegen of te blokkeren, anders koppelt
 Exact de volgende factuur er weer aan. Controleer dat de gekozen kaart `IsSupplier: true` heeft.
+
+Staat er op de factuur een andere naam dan op de relatie van het voorstel (bijvoorbeeld een
+dochter of handelsnaam van dezelfde groep), kijk dan in de historie van die relatie: staan daar
+eerdere facturen van dezelfde afzender, dan boekt de organisatie ze bewust op één kaart en volg je
+dat. Staan ze er niet, leg het verschil dan voor en boek niet op gevoel.
 
 ## Rekening en kostenplaats uit de historie
 

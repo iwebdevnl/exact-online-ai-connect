@@ -47,6 +47,10 @@ zelf. Exact's eigen boekingsvoorstellen leest de module niet.
   geen bron om tegen te controleren.
 - Gebruik alleen cijfers uit antwoorden met `success: true`. Bij een mislukte call: zeg wat
   ontbreekt en verzin niets. Controleer het veld `administration` in elk antwoord.
+- Na het opzoeken van een relatie kan een volgend antwoord de waarschuwing
+  `BREDE_QUERY_GEDETECTEERD` dragen met een voorgestelde relatiefilter, ook bij een query die al
+  gericht filtert. Neem die suggestie niet over (hij kan zelfs uit een andere administratie komen);
+  stuur desnoods `ignore_context: true` mee.
 - Exact geeft niet via de API vrij: zijn eigen voorgestelde tegenrekening, de geblokkeerde e-mails
   in de inbox en het afkeuren van een voorstel. De tegenrekening komt daarom uit de historie van de
   leverancier, en afkeuren doet de gebruiker zelf in Exact (Inkoop > Facturen >
@@ -91,10 +95,13 @@ niet herkend: toon het apart. Vraag welke voorstellen de gebruiker wil verwerken
 ```
 
 `Attachment` moet in `select` staan, anders komt alleen metadata terug. Exact geeft dat veld zelf
-leeg terug; de connector haalt het bestand op en zet op elk record `_attachment_info.download_url`,
-een link die 15 minuten geldig is. Lees de factuur via het meegeleverde bestand of via die link.
-Staat er `link_unavailable: true` en kwam er ook geen bestand mee, meld dat dan en concludeer niet
-dat er geen factuur is. Voor meerdere documenten tegelijk mag `Document` een array zijn.
+leeg terug; de connector haalt het bestand op, levert het bij het antwoord mee en zet op elk record
+`_attachment_info` met, als de server links kan maken, een `download_url` die 15 minuten geldig is
+(`download_url_expires_at`). Lees de factuur via het meegeleverde bestand of via die link. Staat er
+`link_unavailable: true`, dan is er geen link maar meestal wel het meegeleverde bestand; kwam er
+ook geen bestand mee, meld dat dan en concludeer niet dat er geen factuur is. Voor meerdere
+documenten tegelijk mag `Document` een array zijn; koppel de bijlagen dan op het veld `Document`
+terug aan het voorstel, de volgorde in het antwoord zegt niets.
 
 Bij een XML-bijlage (Peppol of UBL) komt er een `_invoice_summary` mee: factuurnummer, factuur- en
 vervaldatum, betalingsreferentie, IBAN, betalingsvoorwaarden, valuta, totalen, de leverancier met
@@ -136,9 +143,14 @@ Werk deze controles af in deze volgorde. De beslisregels per controle staan in
    Bewust zonder filter op leverancier, zodat een duplicaat op een tweede relatiekaart ook opvalt.
    `AmountDC` op de kop is negatief; vergelijk zonder teken. Treffer: melden met boekstuknummer,
    stoppen met deze factuur.
-4. **Leverancier en dubbele relatiekaarten.** Service `CRM`, entity `Accounts`, filter
+4. **Leverancier en dubbele relatiekaarten.** Vergelijk eerst de leverancier op de factuur (naam,
+   btw-nummer, KvK-nummer) met de relatie op het voorstel (`AccountName` uit Stap 1): de herkenning
+   koppelt een factuur soms aan een andere kaart dan de naam op de factuur. Zoek dan op de naam van
+   de factuur: service `CRM`, entity `Accounts`, filter
    `Name: { "contains": "<kern van de naam>" }`, select
    `ID,Code,Name,IsSupplier,PurchaseVATCode,VATNumber,Country`. Boek op de kaart met de historie.
+   `Code`, `Country` en `PurchaseVATCode` komen met spaties opgevuld terug (`"NL "`, `"2  "`): trim
+   voor je vergelijkt, maar stuur een btw-code bij het boeken letterlijk terug.
 5. **Historie** (rekening, btw-code, kostenplaats, periodepatroon). `PurchaseEntryLines` kent geen
    `Supplier`, dus in twee stappen:
 
@@ -158,6 +170,9 @@ Werk deze controles af in deze volgorde. De beslisregels per controle staan in
      "select": "EntryID,GLAccount,GLAccountCode,GLAccountDescription,Description,AmountFC,VATCode,VATPercentage,CostCenter,From,To"
    }
    ```
+
+   `VATPercentage` is een fractie (`0.21` is 21%), `From` en `To` zijn ISO-datums, en een regel
+   zonder kostenplaats of periode geeft `null`.
 
    Stel de meest gebruikte rekening, btw-code en kostenplaats voor en noem de onderbouwing ("de
    vorige zes facturen gingen op rekening <code> <omschrijving>, btw-code <code>, kostenplaats

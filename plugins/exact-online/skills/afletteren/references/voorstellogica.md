@@ -25,6 +25,10 @@ zit, doet in de volgende stappen niet meer mee.
 
 1. **Referentie en exact bedrag.** Eén kandidaat met referentie en gelijk bedrag: **A**.
 2. **Enige factuur.** De relatie heeft precies één open factuur en die heeft het doelbedrag: **A**.
+   Twee uitzonderingen maken er **C** van, met de reden erbij: de omschrijving noemt een ander
+   factuurnummer dan dat van de kandidaat (een nummer in het formaat van de factuurnummers van de
+   administratie), of de factuurdatum ligt na de datum van de ontvangst. Bij abonnementen met een
+   vast bedrag past een betaling voor een al gesloten factuur anders precies op de volgende.
 3. **Referentie, meerdere facturen.** Meerdere kandidaten met referentie in de omschrijving die
    samen precies het doelbedrag zijn (N:1): **A**.
 4. **Exact bedrag zonder referentie.** Eén kandidaat met het doelbedrag: **B**. Meerdere
@@ -86,4 +90,7 @@ Elk voorstel krijgt korte redenen die de gebruiker zonder uitleg begrijpt, bijvo
 | Valuta wijkt af van de administratievaluta | "Vreemde valuta, verwerk in Exact" |
 | Post deels afgeletterd (geen regel met het openstaande bedrag) | "Deels afgeletterd, verwerk in Exact" |
 | Verschil groter dan de marge | "Deelbetaling, restant blijft open" |
+| Omschrijving noemt een factuurnummer dat niet meer openstaat, en de relatie heeft geen passende open post | "Factuur al voldaan, mogelijk dubbel betaald (bijvoorbeeld incasso plus overboeking): terugbetalen of verrekenen, niet afletteren" |
+| Relatie heeft geen enkele open factuur | "Tegoed van de klant: vooruitbetaling of dubbele betaling" |
+| Tussenrekening: gelijk bedrag, maar de ene regel heeft een relatie en de andere niet of een andere | "Relatie verschilt, verwerk in Exact" |
 | Regels van verschillende relaties of rekeningen | niet combineren |

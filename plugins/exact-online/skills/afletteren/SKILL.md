@@ -87,6 +87,12 @@ worden via de open posten afgeletterd), dus een filter op `Matching` alleen leve
 | Crediteuren | `Type` 22 |
 | Tussenrekening (kruisposten, betaalprovider, wachtrekening) | `Matching = true` (elk `Type` behalve 20 en 22) |
 
+Een administratie kan meerdere debiteuren- of crediteurenrekeningen hebben; neem ze allemaal mee
+(en sla geblokkeerde over als er niets op openstaat). Onder `Matching = true` vallen vaak ook de
+btw-rekeningen (`Type` 24) en loonrekeningen: die lopen via de aangifte of de salarisverwerking.
+Toon de lijst en laat de gebruiker kiezen welke rekeningen als tussenrekening meedoen; neem
+btw-rekeningen niet ongevraagd mee.
+
 Haal daarnaast bank en kas op (`filters: {"Type": [10, 12]}`) als je wilt weten op welke
 rekening het geld binnenkwam. Codes kunnen rechts uitgelijnd met spaties terugkomen (bijvoorbeeld
 `AccountCode` in de open-postenlijst); trim een code altijd voordat je hem vergelijkt.
@@ -134,7 +140,7 @@ Voor crediteuren hetzelfde met entity `PayablesList`. Lees de rijen zo:
 |-----|------------|-----------|
 | Factuur | `InvoiceNumber > 0`, `Amount > 0`, `JournalCode` = verkoop- of inkoopdagboek | openstaand bedrag van een factuur |
 | Creditnota | `InvoiceNumber > 0`, `Amount < 0`, `JournalCode` = verkoop- of inkoopdagboek | openstaande creditnota |
-| Memoriaalpost | `InvoiceNumber` = het eigen boekstuknummer, `JournalCode` = memoriaaldagboek | post die via het memoriaal op de relatie is geboekt; positief telt als factuur, negatief als tegenpost |
+| Memoriaalpost | `JournalCode` = memoriaaldagboek; `InvoiceNumber` is het eigen boekstuknummer, of het factuurnummer dat op de memoriaalregel is ingevuld | post die via het memoriaal op de relatie is geboekt; positief telt als factuur, negatief als tegenpost |
 | Ongekoppeld geld | `InvoiceNumber = 0`, `JournalCode` = bank- of kasdagboek | ontvangst of betaling die nog aan niets hangt |
 
 Het teken is in beide lijsten hetzelfde: een open factuur staat positief, en ongekoppeld geld staat
@@ -152,9 +158,12 @@ afgeletterde factuur het restant. Verder:
 - Meerdere regels van één boekstuk op dezelfde relatie staan als losse rijen met hetzelfde
   `EntryNumber`.
 
-`Bulk/Cashflow/Receivables` en `Bulk/Cashflow/Payments` (met `select`, `filters: {"Status": [20, 30]}`)
+`Bulk/Cashflow/Receivables` en `Bulk/Cashflow/Payments` (met `select`, `filters: {"Status": [20, 30, 40]}`)
 zijn aanvullend: ze geven per factuur de betaalconditie, betaalreferentie en betaalwijze
-(`PaymentCondition`, `PaymentConditionDescription`, `PaymentReference`). Ze bevatten **geen**
+(`PaymentCondition`, `PaymentConditionDescription`, `PaymentReference`). Status 40 is een factuur
+die al in een incasso- of betaalopdracht zit maar nog openstaat; met alleen 20 en 30 mis je die. Een
+ongekoppelde ontvangst van een klant met zo'n factuur kan een dubbele betaling zijn (incasso plus
+overboeking). Ze bevatten **geen**
 ongekoppeld geld, dus gebruik ze nooit als enige bron voor afletteren. Let op het teken: in
 `Cashflow/Receivables` staat een open verkoopfactuur met een negatieve `AmountDC`, in
 `Cashflow/Payments` een open inkoopfactuur positief. Neem bedragen voor een voorstel daarom uit de
@@ -203,7 +212,11 @@ in blokken van maximaal 40 boekstuknummers per aanroep (een pagina telt 60 regel
 ```
 
 Het filter op de grootboekrekening is nodig: zonder krijg je ook de andere regels van het boekstuk
-(bank, omzet, btw). In plaats van `GLAccountCode` mag ook `"GLAccount": "{guid}"`.
+(bank, omzet, btw). In plaats van `GLAccountCode` mag ook `"GLAccount": "{guid}"`; zijn er meerdere
+debiteuren- of crediteurenrekeningen, geef de codes dan als lijst. Een bankboekstuk is vaak een
+heel afschrift met tientallen regels van verschillende relaties op dezelfde rekening: je krijgt ze
+allemaal terug. Voeg voor één ontvangst `"Account": "{AccountId uit de lijst}"` toe, of lees door
+met `page_token`. Dit endpoint eist een `select`.
 
 Koppel de rij uit Stap 2 aan de regel op `EntryNumber`, relatie en bedrag, nooit op positie in de
 lijst. Tekenregel: debiteuren `AmountDC = Amount`, crediteuren `AmountDC = -Amount`. Een ontvangst
@@ -242,7 +255,11 @@ Altijd uitsluiten van een voorstel, met de reden erbij:
   (`ACCOUNT_MISMATCH`, `GL_MISMATCH`). Twee tussenrekeningen onderling kan dus niet.
 - deelbetalingen waarvan nog termijnen volgen: geen afboeking, het restant blijft open.
 
-Tussenrekeningen: debet tegen credit met gelijk bedrag. Een gedeeld kenmerk in de omschrijving
+Een voorstel op "enige open factuur met dat bedrag" is alleen A als de omschrijving van de
+ontvangst geen ander factuurnummer noemt en de factuur niet van ná de ontvangst is. Bij vaste
+maandbedragen past een betaling voor een al gesloten factuur anders "zeker" op de volgende.
+
+Tussenrekeningen: debet tegen credit met gelijk bedrag en dezelfde relatie (of beide zonder). Een gedeeld kenmerk in de omschrijving
 (letters en cijfers zoals `KP-2026-092`, of een getal van vijf of meer cijfers; kale jaartallen
 tellen niet) plus enige kandidaat is A; kenmerk of enige kandidaat binnen 45 dagen is B; anders C.
 Daarna 1:N en N:1 sets van maximaal 3 regels als er precies één passende combinatie is (C).
@@ -385,7 +402,9 @@ tegen de nieuwe memoriaalregel worden afgeletterd.
   afletterpositie komt dus altijd uit `read_operation`.
 - `OffsetID` zegt niets over afletteren, ook niet na een geslaagde aflettering; gebruik het niet
   als filter of als bewijs.
-- `read_operation` levert maximaal 60 records per pagina (Bulk: 1000); pagineer met `page_token`.
+- `read_operation` levert 60 records per pagina (Bulk: 1000) en haalt per aanroep zelf hooguit drie
+  pagina's op; pagineer verder met `page_token` tot `next_page` ontbreekt en tel de rijen na tegen
+  `data_completeness.total_available`.
 - Vreemde valuta en deels afgeletterde posten verwerkt de gebruiker in Exact zelf.
 - Een geslaagde aflettering op debiteuren of crediteuren is in de API alleen terug te zien aan de
   open posten; controleer dus altijd met een read. Op een tussenrekening is hij via de API niet
