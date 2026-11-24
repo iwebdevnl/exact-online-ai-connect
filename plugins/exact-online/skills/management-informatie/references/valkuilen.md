@@ -9,7 +9,11 @@
 | GLAccounts filteren op `Classification` | Gebruik `BalanceType` (W of B) | Het veld `Classification` bestaat niet in de GLAccounts entity |
 | `service: "Financial"` voor TransactionLines | In `read_operation`: `service: "Financialtransaction"` | In `analyze_data` is het gewoon `Financial/TransactionLines` als table |
 | JOIN op `GLAccount` = `ID` | JOIN op `GLAccountCode` = `Code` | Dit is de gedocumenteerde sleutel voor de JOIN tussen TransactionLines en GLAccounts |
-| ReportingBalance Amount = saldo | Amount = mutatie van die periode | Laat `ReportingPeriod` weg voor cumulatief YTD |
+| ReportingBalance Amount = saldo | Amount = mutatie van die periode | Laat `ReportingPeriod` weg voor cumulatief YTD op resultaatrekeningen. Voor een balansrekening (bank) tel je de beginbalans erbij: `Openingbalance`, entity `CurrentYear/AfterEntry` |
+| `Date <= einddatum` in `analyze_data` | `Date < dag na de einddatum` | De datumkolom is tekst met een tijdstempel; `<=` laat alle boekingen van de einddag weg |
+| `select` in de JOIN zonder dat je wilt uitsplitsen | Laat `select` weg uit de JOIN | Elke kolom in de join-select wordt een groepering |
+| `analyze_data` zonder `ignore_context` | Stuur `"ignore_context": true` mee | Na een eerdere opzoeking filtert de koppeling een brede analyse stil op die relatie (`context_applied` in het antwoord) |
+| Omzet op Type 110 is de hele omzet | Controleer de som per `t1.Type` op W-rekeningen | Niet-ingedeelde resultaatrekeningen staan op Type 90 en vallen buiten elke Type-selectie |
 | Omzet Amount = positief | Omzet Amount = negatief (credit) | ABS() nodig voor weergave, kosten zijn positief. In `analyze_data` kan `sign: -1` op de aggregatie dit direct omdraaien |
 | ReceivablesList Amount-teken = richting | Combineer `JournalCode` met het Amount-teken | Bankdagboek is een tegoed, verkoopboek positief is een vordering |
 | CostCenters altijd beschikbaar | CostCenters zijn optioneel | Niet elke administratie gebruikt kostenplaatsen |

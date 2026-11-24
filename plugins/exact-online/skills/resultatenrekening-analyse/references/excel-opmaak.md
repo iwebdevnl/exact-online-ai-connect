@@ -20,7 +20,7 @@ elke omgeving en de instructie faalt dan stil.
 - Rijen: gegroepeerd per sectie, in de volgorde van het BW2-model.
 - Kolommen: Code | Omschrijving | per maand | YTD.
 - Sectieheaders met het sectielabel.
-- Subsectie-headers binnen Overige bedrijfskosten (Type 121, 123, 126). Gebruik de RGS-
+- Subsectie-headers binnen Overige bedrijfskosten (Type 120, 121, 123, 126). Gebruik de RGS-
   ClassificationDescription als die beschikbaar is, anders `TypeDescription` uit de API.
 - Subtotalen per sectie en de tussentellingen uit `bw2-model.md`.
 - Gebruik Excel-formules (`=SUM`) voor de totalen, geen hardgecodeerde uitkomsten.

@@ -24,9 +24,10 @@ TYPE_NL = {
     "40": "Voorraad", "100": "Belasting te betalen", "35": "Cumulatieve afschrijving",
     "90": "Tussen-/verzamelrekening", "30": "Vaste activa", "32": "Overige langlopende activa",
     "50": "Eigen vermogen: kapitaal", "52": "Winstreserve", "55": "Langlopende schuld",
-    "60": "Kortlopend deel langlopende schuld", "110": "Omzet", "111": "Kostprijs omzet",
+    "60": "Kortlopend deel langlopende schuld", "65": "Rekening-courant groepsmaatschappijen",
+    "110": "Omzet", "111": "Kostprijs omzet",
     "120": "Overige kosten", "121": "Verkoop/algemeen/beheer", "122": "Afschrijvingskosten",
-    "123": "R&D", "125": "Personeelskosten", "126": "Werkgeverslasten",
+    "123": "R&D", "125": "Personeelskosten", "126": "Bedrijfskosten (huisvesting, kantoor, vervoer, verkoop)",
     "130": "Bijzondere lasten", "140": "Bijzondere baten", "150": "Belasting over resultaat",
     "160": "Rentebaten/-lasten", "300": "Jaareinde-spiegeling",
     "301": "Jaareinde-kostenverdeling (indirect)", "302": "Jaareinde-kostenverdeling (direct)",
@@ -52,6 +53,7 @@ BAL_MAP = {  # balance-account Type -> (categorie, regel)
     "52": ("Financiering", "Mutatie eigen vermogen"),
     "55": ("Financiering", "Mutatie leningen"),
     "60": ("Financiering", "Mutatie leningen"),
+    "65": ("Financiering", "Mutatie leningen"),
 }
 
 
@@ -328,11 +330,11 @@ def main(in_path, out_path):
                 f'+SUMIFS({KA},{RE},"Mutatie voorraad",{MA},{m})')
 
     def f_pers(m):
-        return f'=SUMIFS({KA},{TY},"125",{MA},{m})+SUMIFS({KA},{TY},"126",{MA},{m})+SUMIFS({KA},{RE},"Mutatie personeel te betalen",{MA},{m})'
+        return f'=SUMIFS({KA},{TY},"125",{MA},{m})+SUMIFS({KA},{RE},"Mutatie personeel te betalen",{MA},{m})'
 
     def f_overig(m):
         return (f'=SUMIFS({KA},{TY},"120",{MA},{m})+SUMIFS({KA},{TY},"121",{MA},{m})'
-                f'+SUMIFS({KA},{TY},"123",{MA},{m})+SUMIFS({KA},{TY},"130",{MA},{m})'
+                f'+SUMIFS({KA},{TY},"123",{MA},{m})+SUMIFS({KA},{TY},"126",{MA},{m})+SUMIFS({KA},{TY},"130",{MA},{m})'
                 f'+SUMIFS({KA},{TY},"140",{MA},{m})+SUMIFS({KA},{RE},"Mutatie overige werkkapitaal",{MA},{m})')
 
     def f_belas(m):
@@ -426,7 +428,7 @@ def main(in_path, out_path):
     inp = [
         ("Maanden in periode", n, '0'),
         ("Omzet (periode)", f'=SUMIFS({KA},{TY},"110")', EUR),
-        ("Kostprijs + overige kosten (periode)", f'=-(SUMIFS({KA},{TY},"111")+SUMIFS({KA},{TY},"120")+SUMIFS({KA},{TY},"121")+SUMIFS({KA},{TY},"123"))', EUR),
+        ("Kostprijs + overige kosten (periode)", f'=-(SUMIFS({KA},{TY},"111")+SUMIFS({KA},{TY},"120")+SUMIFS({KA},{TY},"121")+SUMIFS({KA},{TY},"123")+SUMIFS({KA},{TY},"126"))', EUR),
         ("Open debiteuren (stand)", open_deb, EUR),
         ("Open crediteuren (stand)", open_cred, EUR),
         ("Voorraad (eindstand)", (float(voorraad_eind) if voorraad_eind is not None else "n.v.t."), EUR),

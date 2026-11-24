@@ -103,7 +103,8 @@ Alles moet op OK staan. Bij FOUT: herstel de data (meestal een vergeten pagina, 
 verschoven maand of een niet-overgenomen rij) en valideer opnieuw. Bouw nooit op data
 die hier niet doorheen komt. `[LET OP]`-regels over onbekende typen zijn geen
 blokkade: die worden zichtbaar in het dashboard zelf. Het script accepteert
-kolomnamen in CamelCase en in snake_case.
+kolomnamen in CamelCase en in snake_case, en open posten met de veldnamen van de
+koppeling of met de Nederlandse namen uit het datamodel.
 
 ### Stap 3: bouwen
 
@@ -167,11 +168,16 @@ Zeg erbij dat het interactieve dashboard code-uitvoering nodig heeft.
 
 | Verwachting | Werkelijkheid | Oplossing |
 |---|---|---|
-| `IN`-filter op een joinkolom werkt | Geeft soms een cast-fout | Groepeer op type en selecteer in code |
+| Kolomnamen in het antwoord zijn CamelCase | `analyze_data` geeft snake_case terug (`type`, `balance_type`, `gl_account_code`, `amount_dc`); alleen je eigen aliassen (`Mutatie`, `Maand`) blijven zoals opgegeven | Niets omzetten; de scripts accepteren beide |
+| Elke boeking ligt in het verleden | Vooruitgeboekte posten (spreiding van jaarfacturen, transitoria) staan in maanden na vandaag | Datumfilter `Date < eerste dag van de volgende maand` in elke query; het buildscript weigert maanden na de stand-datum |
+| `Date <= einddatum` neemt de einddag mee | De datumkolom is tekst met een tijdstempel; `<=` laat alle boekingen van de einddag weg | Filter met `<` en de dag erna |
+| Lijst open posten en analysetotaal sluiten aan | De analyse-tabel loopt achter en kan posten bevatten die de REST-lijst niet toont | Lijst en controletotaal uit dezelfde bron (data-ophalen, stap 8) |
+| De som van `ReportingBalance` over het boekjaar is het saldo | Het zijn alleen mutaties; de beginbalans staat in `Openingbalance` | Saldo = beginbalans plus mutaties (zie de terugval) |
 | `part: "MONTH"` groepeert per maand | Voegt januari van twee jaren samen | Gebruik `grain: "month"` |
-| Debiteurenbedrag (AmountDC) positief | Is negatief | Zo laten; de template rekent met de absolute waarde |
+| Debiteurenbedrag (AmountDC) positief | Is negatief; een positieve post is een creditnota of vooruitbetaling | Zo laten; het buildscript rekent tekenvast en telt zo'n post als aftrek |
 | Alle boekingen zijn kasstroom | Openingsbalans (boekingstype 10) en jaarafsluiting (310) niet | Uitsluiten in de matrix, apart ophalen als `tech` |
 | Budgetten zijn schrijfbaar | `Budget/Budgets` is alleen-lezen | Geen budget? Lege staat; invoeren gebeurt in Exact zelf |
+| Een analyse gaat over de hele administratie | Na een eerdere opzoeking filtert de koppeling stil op die relatie (`context_applied` in het antwoord) | Altijd `"ignore_context": true` meesturen bij `analyze_data` |
 | Analyse is direct actueel | De synchronisatie kan tot 24 uur achterlopen | Bij "tabel niet gevonden" of verdacht lege maanden: melden en overleggen |
 | Grootboekstand debiteuren is gelijk aan open posten | Kan afwijken en zelfs negatief zijn | Open posten voor DSO/DPO; grootboek alleen voor de trend |
 | Laatste maand is compleet | De lopende maand mist vaak nog bankboekingen | Het buildscript markeert de lopende maand; het dashboard benoemt het |

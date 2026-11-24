@@ -79,17 +79,18 @@ const CLS = {
   '30':['Investering','Vaste activa'], '32':['Investering','Overige langlopende activa'],
   '50':['Financiering','Eigen vermogen: kapitaal'], '52':['Financiering','Eigen vermogen: winstreserve/uitkering'],
   '55':['Financiering','Langlopende schuld'], '60':['Financiering','Kortlopend deel schuld'],
+  '65':['Financiering','Rekening-courant groepsmaatschappijen'],
   '110':['Resultaat','Omzet'], '111':['Resultaat','Kostprijs omzet'], '120':['Resultaat','Overige kosten'],
   '121':['Resultaat','Verkoop/algemeen/beheer'], '122':['Resultaat','Afschrijvingskosten'], '123':['Resultaat','R&D'],
-  '125':['Resultaat','Personeelskosten'], '126':['Resultaat','Werkgeverslasten'], '130':['Resultaat','Bijzondere lasten'],
+  '125':['Resultaat','Personeelskosten'], '126':['Resultaat','Bedrijfskosten (huisvesting, kantoor, vervoer, verkoop)'], '130':['Resultaat','Bijzondere lasten'],
   '140':['Resultaat','Bijzondere baten'], '150':['Resultaat','Belasting resultaat'], '160':['Resultaat','Rente'],
   '300':['Technisch','Jaareinde-spiegeling'], '301':['Technisch','Jaareinde-kostenverdeling'], '302':['Technisch','Jaareinde-kostenverdeling']
 };
 const RESULT_TYPES = new Set(['110','111','120','121','122','123','125','126','130','140','150','160']);
 const WK = { deb:['20','21'], voorraad:['40'], vooruit:['26','27'], cred:['22'], btw:['24','29','100'], pers:['25'] };
-const INV = ['30','32'], FIN_EV=['50','52'], FIN_LEN=['55','60'];
+const INV = ['30','32'], FIN_EV=['50','52'], FIN_LEN=['55','60','65'];
 // alle typen die in een expliciete bucket vallen; de rest → restpost (zichtbaar)
-const BUCKETED = new Set([...RESULT_TYPES, '20','21','40','26','27','22','24','29','100','25','35','30','32','50','52','55','60','90']);
+const BUCKETED = new Set([...RESULT_TYPES, '20','21','40','26','27','22','24','29','100','25','35','30','32','50','52','55','60','65','90']);
 
 // ---------- model per administratie ----------
 function buildModel(d){
@@ -141,8 +142,8 @@ function buildModel(d){
   S.dir = {
     klanten:     months.map((m,i)=> K(i,['110']) + K(i,WK.deb)),
     leveranciers:months.map((m,i)=> K(i,['111']) + K(i,WK.voorraad) + K(i,WK.cred)),
-    personeel:   months.map((m,i)=> K(i,['125','126']) + K(i,WK.pers)),
-    overig:      months.map((m,i)=> K(i,['120','121','122','123','130','140']) + K(i,['35']) + K(i,WK.vooruit) - M(i,'90','B') - M(i,'90','W')),
+    personeel:   months.map((m,i)=> K(i,['125']) + K(i,WK.pers)),
+    overig:      months.map((m,i)=> K(i,['120','121','122','123','126','130','140']) + K(i,['35']) + K(i,WK.vooruit) - M(i,'90','B') - M(i,'90','W')),
     belastingen: months.map((m,i)=> K(i,['150']) + K(i,WK.btw)),
     rente:       months.map((m,i)=> K(i,['160']))
   };
@@ -152,7 +153,7 @@ function buildModel(d){
   S.credStand = cum(months.map((m,i)=> -Ms(i, WK.cred)));
   S.voorStand = cum(months.map((m,i)=> Ms(i, WK.voorraad)));
   S.omzet  = months.map((m,i)=> K(i,['110']));
-  S.inkoop = months.map((m,i)=> Ms(i,['111','120','121','123']));
+  S.inkoop = months.map((m,i)=> Ms(i,['111','120','121','123','126']));
   S.kosten = months.map((m,i)=> S.omzet[i]-S.resultaat[i]); // alle W-posten behalve omzet, als positieve kosten
   function roll3(i, arr){ let s=0,dd=0; for(let j=Math.max(0,i-2); j<=i; j++){ s+=arr[j]; dd+=daysInMonth(months[j]); } return {s,d:dd}; }
   S.roll3 = roll3;
@@ -682,11 +683,14 @@ function renderDso(){
 }
 
 // ---------- ouderdom & open posten ----------
+// open = te ontvangen (debiteuren) of te betalen (crediteuren), door het buildscript gezet;
+// een creditnota of vooruitbetaling staat daarin negatief en telt dus als aftrek, niet als extra vordering.
+function openAmt(p){ return p.open==null ? Math.abs(p.bedrag) : p.open; }
 function aging(list, asOf){
   const buckets=[['Nog niet vervallen',0],['1–30 dagen te laat',0],['31–60 dagen te laat',0],['61–90 dagen te laat',0],['> 90 dagen te laat',0]];
   list.forEach(p=>{
     const dd=Math.floor((asOf-new Date(p.vervaldatum+'T00:00:00'))/86400000);
-    const amt=Math.abs(p.bedrag);
+    const amt=openAmt(p);
     if(dd<=0) buckets[0][1]+=amt; else if(dd<=30) buckets[1][1]+=amt; else if(dd<=60) buckets[2][1]+=amt; else if(dd<=90) buckets[3][1]+=amt; else buckets[4][1]+=amt;
   });
   return buckets;
@@ -704,13 +708,13 @@ function renderOpen(){
   const d=D();
   const deb=state.open==='deb';
   $('#capOpen').textContent=(deb?'Openstaande verkoopfacturen':'Openstaande inkoopfacturen')+', gesorteerd op bedrag. Stand per '+DATA.meta.stand_label+' uit Exact Online ('+(deb?'Cashflow/Receivables':'Cashflow/Payments')+').';
-  const list=[...(deb?d.open.debiteuren:d.open.crediteuren)].sort((x,y)=>Math.abs(y.bedrag)-Math.abs(x.bedrag));
+  const list=[...(deb?d.open.debiteuren:d.open.crediteuren)].sort((x,y)=>Math.abs(openAmt(y))-Math.abs(openAmt(x)));
   const asOf=new Date(DATA.meta.stand+'T00:00:00');
   if(!list.length){ clear($('#openTable')); const e=div('empty',$('#openTable')); txt(e,'Geen openstaande posten.'); return; }
   tbl($('#openTable'), [deb?'Debiteur':'Crediteur','Factuur','Factuurdatum','Vervaldatum','Dagen te laat','Bedrag'],
     list.map(p=>{
       const dd=Math.floor((asOf-new Date(p.vervaldatum+'T00:00:00'))/86400000);
-      return {cells:[p.naam, String(p.factuurnr||''), p.factuurdatum?(p.factuurdatum.slice(8,10)+' '+mLabelLong(p.factuurdatum)):'-', p.vervaldatum.slice(8,10)+' '+mLabelLong(p.vervaldatum), dd>0?{v:String(dd),cls:'negv'}:'-', eur(Math.abs(p.bedrag))]};
+      return {cells:[p.naam, String(p.factuurnr||''), p.factuurdatum?(p.factuurdatum.slice(8,10)+' '+mLabelLong(p.factuurdatum)):'-', p.vervaldatum.slice(8,10)+' '+mLabelLong(p.vervaldatum), dd>0?{v:String(dd),cls:'negv'}:'-', eur(openAmt(p))]};
     }));
 }
 
@@ -854,8 +858,8 @@ function scenSeries(s, p, horizon){
   const openIn=Array(horizon).fill(0), openUit=Array(horizon).fill(0);
   function mdiff(datum){ const y=+datum.slice(0,4), m=+datum.slice(5,7);
     return (y-+anchor.slice(0,4))*12+(m-+anchor.slice(5,7)); }
-  D().open.debiteuren.forEach(x=>{ const k=Math.max(1,Math.min(3,mdiff(x.vervaldatum))); if(k>=1&&k<=horizon) openIn[k-1]+=Math.abs(x.bedrag); });
-  D().open.crediteuren.forEach(x=>{ const k=Math.max(1,Math.min(3,mdiff(x.vervaldatum))); if(k>=1&&k<=horizon) openUit[k-1]+=Math.abs(x.bedrag); });
+  D().open.debiteuren.forEach(x=>{ const k=Math.max(1,Math.min(3,mdiff(x.vervaldatum))); if(k>=1&&k<=horizon) openIn[k-1]+=openAmt(x); });
+  D().open.crediteuren.forEach(x=>{ const k=Math.max(1,Math.min(3,mdiff(x.vervaldatum))); if(k>=1&&k<=horizon) openUit[k-1]+=openAmt(x); });
   const out=[]; let saldo=s.saldo[s.n-1];
   for(let m=1;m<=horizon;m++){
     const omzetM=omzetRun*Math.pow(1+p.gO/100,m);

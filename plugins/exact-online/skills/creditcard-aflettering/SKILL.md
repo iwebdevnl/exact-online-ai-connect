@@ -185,7 +185,7 @@ Maak een lookup-tabel: `leveranciersnaam → Account GUID`.
 ```json
 {
   "service": "Bulk", "entity": "Cashflow/Payments", "division": {division},
-  "filters": {"Status": [20, 30]},
+  "filters": {"Status": [20, 30, 40]},
   "select": "ID,AccountName,AmountDC,InvoiceNumber,EntryNumber,Description,InvoiceDate"
 }
 ```
@@ -483,7 +483,7 @@ blijft voor het restant open staan totdat de bijbehorende factuur beschikbaar is
 ```json
 {
   "service": "Bulk", "entity": "Cashflow/Payments", "division": {division},
-  "filters": {"Status": [20, 30]},
+  "filters": {"Status": [20, 30, 40]},
   "select": "AccountName,AmountDC,InvoiceNumber"
 }
 ```

@@ -62,8 +62,13 @@ Een toename van een actief (debet, +AmountDC) kost geld (−). Een toename van e
 
 ### Stap 1, liquide rekeningen en beginsaldo
 - Bepaal de liquide middelen: rekeningen met `Type` in 10, 12, 14, 16.
-- Beginsaldo liquide middelen = openingsbalans + mutaties t/m start van de periode. Gebruik
-  `Financial/ReportingBalance` of de openingsbalans; tel de mutaties van eerdere jaren op.
+- Beginsaldo liquide middelen = stand aan het begin van de periode. Met analyse: de som van
+  `AmountDC` op de liquide typen over alle boekjaren vóór het gekozen jaar (zelfde join als in
+  stap 2, filter `FinancialYear < <jaar>`, `groupBy: ["t1.Type"]`, zonder het 310-filter).
+  Zonder analyse: `read_operation` op service `Openingbalance`, entity `CurrentYear/AfterEntry`
+  (select `GLAccountCode,Amount,BalanceSide,ReportingYear`, filter op de liquide rekeningcodes)
+  geeft de beginbalans van het lopende boekjaar; geen rij betekent 0. `Financial/ReportingBalance`
+  bevat alleen mutaties, de beginbalans zit daar niet in.
 - **Vraag de gebruiker altijd of het berekende beginsaldo klopt met de werkelijke bankstand.**
 
 ### Stap 2, de bewegingsmatrix ophalen (de kern)
@@ -95,7 +100,19 @@ op Essentials bestaat `analyze_data` niet.
 ```
 
 Vul `<jaar>` in met het boekjaar dat je analyseert (bepaald in stap 0). Gebruik nooit een vast
-jaartal uit dit voorbeeld. `t0.Type != 310` sluit de jaarafsluitingsboeking uit: die boekt in een
+jaartal uit dit voorbeeld. Stuur `"ignore_context": true` mee naast `division` en `query`: de
+koppeling onthoudt een eerder opgezochte relatie en filtert een brede analyse daar anders stil op
+(te zien aan `context_applied` in het antwoord; staat dat erin, dan zijn de cijfers niet van de
+hele administratie).
+
+Analyseer je het lopende boekjaar, voeg dan `{"column": "Date", "operator": "<", "value":
+"<eerste dag van de volgende maand>"}` toe aan de filters. Vooruitgeboekte posten (spreiding van
+jaarfacturen, transitoria) staan anders als losse maanden aan het eind van de reeks. Gebruik `<`
+en niet `<=`: de datumkolom is tekst met een tijdstempel, `<=` laat de einddag zelf weg.
+
+Het antwoord geeft de kolommen in snake_case terug (`type`, `type_description`, `balance_type`)
+naast je eigen aliassen (`Mutatie`, `Maand`). Voor de generator wordt dat per rij `type` (als
+tekst), `balance_type`, `maand` en `mutatie`. `t0.Type != 310` sluit de jaarafsluitingsboeking uit: die boekt in een
 afgesloten jaar alle W&V-rekeningen tegen de winstreserve weg, waardoor het resultaat op ongeveer
 nul uitkomt en als mutatie in het eigen vermogen (Type 52) verschijnt. De boeking is zelf in
 evenwicht, dus de double-entry-check blijft gelden.
@@ -103,12 +120,16 @@ evenwicht, dus de double-entry-check blijft gelden.
 Controleer: de som van `Mutatie` over alle rijen van een periode moet **0** zijn (double-entry).
 Wijkt het af, meld dat en stop, de data is dan onvolledig gesynchroniseerd.
 
-Zonder Analytics- of Trial-tier, of als analyse voor deze administratie uitstaat: gebruik
-`read_operation` op service `Financial`, entity `ReportingBalance`, met filters `ReportingYear`
-en `ReportingPeriod` per periode, select `GLAccountCode,ReportingPeriod,Amount,Type`. Map elke
-`GLAccountCode` naar zijn `Type` via `Financial/GLAccounts` (select `Code,Type,BalanceType`, haal
-de rekeningen één keer op). Beide leveren maximaal 60 rijen per pagina: blader met de
-`page_token` uit `next_page.page_token` tot er geen vervolgpagina meer is. Komt de som van
+Zonder Analytics- of Trial-tier, of als analyse voor deze administratie uitstaat of nog wordt
+ingericht (`SYNC_IN_PROGRESS`): gebruik `read_operation` op service `Financial`, entity
+`ReportingBalance`, met filters `ReportingYear` en `ReportingPeriod` per periode, select
+`GLAccountCode,ReportingPeriod,Amount`. Er komen meerdere rijen per rekening per periode (een per
+boekingssoort); tel ze per `GLAccountCode` op. Het veld `Type` op ReportingBalance is die
+boekingssoort, niet het rekeningtype: het rekeningtype haal je uit `Financial/GLAccounts` (select
+`Code,Type,BalanceType`, de rekeningen één keer ophalen) en koppel je op `GLAccountCode` = `Code`.
+Beide leveren 60 rijen per pagina; zonder `top` haalt de koppeling zelf tot drie pagina's op.
+Staat `data_completeness.has_more` op `true`, blader dan verder met de `page_token` uit
+`next_page.page_token`. Komt de som van
 de W-rekeningen in een afgesloten boekjaar op ongeveer nul uit, dan zit de jaarafsluiting in de
 cijfers: meld dat, want de indirecte methode start dan bij een resultaat van nul. Gebruik niet `analyze_data` op `Financial/ReportingBalance`: de analyse-kopie van
 die tabel kan verwerkte periodes dubbel tellen.
@@ -117,9 +138,11 @@ die tabel kan verwerkte periodes dubbel tellen.
 Beide via `read_operation` (werkt op elk abonnement). Bulk-endpoints eisen een `select` en
 leveren tot 1000 records per pagina; pagineer met de `page_token` uit `next_page.page_token`
 tot de lijst compleet is (`skip` werkt daar niet).
-- Debiteuren: service `Bulk`, entity `Cashflow/Receivables`, filter `Status: [20, 30]`, select
-  `AccountName,AmountDC,DueDate,InvoiceNumber,InvoiceDate`. **AmountDC is negatief, gebruik ABS().**
-- Crediteuren: service `Bulk`, entity `Cashflow/Payments`, filter `Status: [20, 30]`, select
+- Debiteuren: service `Bulk`, entity `Cashflow/Receivables`, filter `Status: [20, 30, 40]`, select
+  `AccountName,AmountDC,DueDate,InvoiceNumber,InvoiceDate`. **AmountDC is negatief: keer het teken
+  om (bedrag = −AmountDC).** Neem niet per post de absolute waarde: een post met een positieve
+  AmountDC is een creditnota of vooruitbetaling en hoort als aftrek mee te tellen.
+- Crediteuren: service `Bulk`, entity `Cashflow/Payments`, filter `Status: [20, 30, 40]`, select
   `AccountName,AmountDC,DueDate,InvoiceNumber,InvoiceDate` (Payables heet *Payments*).
 - Ontvangen geld dat nog niet aan een factuur hangt, staat niet in Cashflow/Receivables maar in
   `Read/ReceivablesList` met `InvoiceNumber = 0`. Neem het mee als je de debiteurenstand
@@ -202,12 +225,14 @@ skill liquiditeitsprognose):
 ## Bekende eigenaardigheden (Exact-koppeling)
 | Verwachting | Werkelijkheid | Oplossing |
 |---|---|---|
-| `Type` is een getal | Wordt als **string** opgeslagen in analytics | Filter met `["10","12",...]`, niet `[10,12,...]` |
-| `IN`-filter op join-kolom werkt | Geeft soms een cast-fout | Haal de hele matrix op (group by `Type`) en bucket in nabewerking |
+| Kolomnamen in het antwoord zijn CamelCase | `analyze_data` geeft snake_case terug (`type`, `balance_type`) | Zet om naar de veldnamen van het invoerformaat |
+| `Type` in de matrix is tekst | `t1.Type` is een getal; filters met getallen werken, ook `IN` | Zet `type` pas bij het vullen van het invoerbestand om naar tekst |
+| Alle typen staan in de schemalijst | Type 65 (Intercompany) komt voor maar staat niet in het schema | Zit in de classificatie onder financiering |
+| `Date <= einddatum` neemt de einddag mee | De datumkolom is tekst met tijdstempel; `<=` laat de einddag weg | Filter met `<` en de dag erna |
 | Afschrijving altijd op aparte rekening | Soms direct op de activarekening | Geen Type 35? Leid de terugname af uit Type 122 (afschrijvingskosten) |
-| Receivables AmountDC positief | Is **negatief** | ABS() bij presentatie |
+| Receivables AmountDC positief | Is **negatief**; positief is een creditnota | Teken omkeren, niet ABS() per post |
 | Alle W-posten = operationeel | Rente/belasting soms apart | Standaard operationeel; benoem als de gebruiker IFRS-splitsing wil |
-| Banksaldo uit mutaties | ReportingBalance = mutatie, geen saldo | Beginsaldo = openingsbalans + cumulatieve mutaties |
+| Banksaldo uit mutaties | ReportingBalance = mutatie, geen saldo en zonder beginbalans | Saldo = beginbalans (`Openingbalance`, `CurrentYear/AfterEntry`) + mutaties |
 
 ## Invoerformaat voor de generator
 

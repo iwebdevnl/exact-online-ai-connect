@@ -8,7 +8,9 @@ Gebruik dit bestand als `analyze_data` niet beschikbaar is:
   `ADMINISTRATION_TIER_RESTRICTED`). Het abonnement heeft dan al analyse; alleen deze
   administratie staat uit. Stel dus geen upgrade voor, maar noem dat de eigenaar het per
   administratie kan aanzetten in het klantpaneel (Administraties), of
-- de analyse-database heeft voor deze administratie nog geen data (net gekoppeld).
+- de analyse-database heeft voor deze administratie nog geen data (net gekoppeld;
+  `analyze_data` antwoordt met `SYNC_IN_PROGRESS`). Dat is tijdelijk en geen beperking
+  van het abonnement; zeg dat erbij.
 
 ## Eerlijk vooraf: wat niet kan
 
@@ -41,17 +43,33 @@ read_operation: { "division": <id>, "service": "Financial", "entity": "GLAccount
 
 ### 2. Huidige stand per liquide rekening
 
-`Financial/ReportingBalance` bevat **mutaties per periode**, geen saldi. Het saldo is
-de som over alle periodes van het lopende boekjaar tot en met nu (de openingsbalans zit
-in het boekjaar zelf).
+`Financial/ReportingBalance` bevat **mutaties per periode**, geen saldi, en de
+beginbalans van het boekjaar zit er niet in. De som over het lopende boekjaar is dus
+alleen de mutatie van dit jaar. Het saldo is de beginbalans plus die mutaties.
+
+Beginbalans van het lopende boekjaar:
+
+```json
+read_operation: { "division": <id>, "service": "Openingbalance", "entity": "CurrentYear/AfterEntry",
+  "select": "GLAccountCode,GLAccountDescription,Amount,BalanceSide,ReportingYear",
+  "filters": {"GLAccountCode": ["<code1 uit stap 1>", "<code2 uit stap 1>"]} }
+```
+
+Geen rij voor een rekening betekent beginbalans 0 (bijvoorbeeld in het eerste
+boekjaar van de administratie).
+
+Mutaties van het lopende boekjaar:
 
 ```json
 read_operation: { "division": <id>, "service": "Financial", "entity": "ReportingBalance",
-  "select": "GLAccountCode,GLAccountDescription,ReportingYear,ReportingPeriod,Amount",
-  "filters": {"ReportingYear": <J>, "GLAccountCode": "<code uit stap 1>"} }
+  "select": "GLAccountCode,ReportingPeriod,Amount",
+  "filters": {"ReportingYear": <J>, "GLAccountCode": ["<code1 uit stap 1>", "<code2 uit stap 1>"]} }
 ```
 
-Eén aanroep per liquide rekening, met paginering. Tel per rekening op in code. Zonder
+Een lijst codes in het filter mag; er komt een rij per rekening, periode en
+boekingssoort, dus volg `next_page.page_token` tot `has_more` op `false` staat. Tel per
+rekening op in code: saldo = `Amount` uit de beginbalans plus de som van `Amount` uit
+de mutaties. Zonder
 code-uitvoering en met meer dan een handvol regels: geef de regels per rekening en
 vraag de gebruiker de banksaldi te bevestigen, in plaats van zelf veel bedragen op te
 tellen. Vraag hoe dan ook of de stand klopt met de werkelijke bankstand van vandaag
@@ -62,12 +80,13 @@ tellen. Vraag hoe dan ook of de stand klopt met de werkelijke bankstand van vand
 ```json
 read_operation: { "division": <id>, "service": "Bulk", "entity": "Cashflow/Receivables",
   "select": "AccountName,AmountDC,DueDate,InvoiceNumber,InvoiceDate,Status",
-  "filters": {"Status": [20, 30]} }
+  "filters": {"Status": [20, 30, 40]} }
 ```
 
-Idem `Cashflow/Payments` voor crediteuren. `select` is verplicht, volg
-`next_page.page_token` tot alles binnen is. Debiteurenbedragen zijn negatief: reken met
-de absolute waarde. Voor een snelle ouderdomsverdeling is er ook
+Idem `Cashflow/Payments` voor crediteuren. `select` is verplicht; er komen tot 1000
+posten per pagina, volg `next_page.page_token` zolang `has_more` op `true` staat.
+Debiteurenbedragen zijn negatief; een post met het omgekeerde teken is een creditnota
+of vooruitbetaling en trek je af van de ontvangsten. Voor een snelle ouderdomsverdeling is er ook
 `read_operation` op service `Read`, entity `AgingReceivablesList` (en
 `AgingPayablesList`).
 

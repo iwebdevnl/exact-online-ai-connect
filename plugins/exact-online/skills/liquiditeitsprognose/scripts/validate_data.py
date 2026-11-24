@@ -21,7 +21,7 @@ import json, sys, calendar
 from collections import defaultdict
 
 LIQ = {'10', '12', '14', '16'}
-KNOWN = {'10','12','14','16','20','21','22','24','25','26','27','29','30','32','35','40','50','52','55','60',
+KNOWN = {'10','12','14','16','20','21','22','24','25','26','27','29','30','32','35','40','50','52','55','60','65',
          '90','100','110','111','120','121','122','123','125','126','130','140','150','160','300','301','302'}
 
 ALIASES = {'Mutatie', 'Maand'}
@@ -41,10 +41,37 @@ def normalize_rows(rows):
         out.append({(k if k in ALIASES else _snake(k)): v for k, v in r.items()})
     return out
 
+OPEN_VELDEN = {'account_name': 'naam', 'amount_dc': 'bedrag', 'due_date': 'vervaldatum',
+               'invoice_date': 'factuurdatum', 'invoice_number': 'factuurnr'}
+
+def normalize_open(rows):
+    """Open posten: accepteer ook de veldnamen van de koppeling (AccountName/account_name, ...) en
+    kort datums in tot JJJJ-MM-DD (de koppeling levert '2026-06-30T00:00:00.000Z')."""
+    out = []
+    for r in rows or []:
+        x = {}
+        for k, v in r.items():
+            if k.startswith('__'):
+                continue
+            x[OPEN_VELDEN.get(_snake(k), k)] = v
+        for veld in ('vervaldatum', 'factuurdatum'):
+            if isinstance(x.get(veld), str):
+                x[veld] = x[veld][:10]
+        out.append(x)
+    return out
+
 def normalize_division(d):
     for veld in ('matrix', 'tech', 'gl'):
         if veld in d:
             d[veld] = normalize_rows(d[veld])
+    if isinstance(d.get('open'), dict):
+        for veld in ('debiteuren', 'crediteuren'):
+            d['open'][veld] = normalize_open(d['open'].get(veld))
+    # een leeg servertotaal (geen open posten) komt als null terug: behandel als 0
+    c = d.get('controls') or {}
+    for veld in ('receivables_total', 'payables_total', 'receivables_count', 'payables_count'):
+        if veld in c and c[veld] is None:
+            c[veld] = 0
 
 ok = True
 def check(name, got, want, tol=0.01):
@@ -95,11 +122,22 @@ def main():
                 print(f"[FOUT] rekeningen in gl zonder controletotaal: {sorted(extra)}"); ok = False
         deb = d['open'].get('debiteuren', []); cred = d['open'].get('crediteuren', [])
         if 'receivables_total' in c:
-            check("open debiteuren totaal", sum(abs(x['bedrag']) for x in deb), abs(c['receivables_total']))
-            check("open debiteuren aantal", len(deb), c.get('receivables_count', len(deb)), 0)
+            check("open debiteuren totaal", abs(sum(x['bedrag'] for x in deb)), abs(c['receivables_total']))
+        if 'receivables_count' in c:
+            check("open debiteuren aantal", len(deb), c['receivables_count'], 0)
         if 'payables_total' in c:
-            check("open crediteuren totaal", sum(abs(x['bedrag']) for x in cred), abs(c['payables_total']))
-            check("open crediteuren aantal", len(cred), c.get('payables_count', len(cred)), 0)
+            check("open crediteuren totaal", abs(sum(x['bedrag'] for x in cred)), abs(c['payables_total']))
+        if 'payables_count' in c:
+            check("open crediteuren aantal", len(cred), c['payables_count'], 0)
+        if 'receivables_count' not in c or 'payables_count' not in c:
+            print("[LET OP] geen controls.receivables_count / payables_count: zonder het aantal van de server is een gemiste pagina open posten niet uit te sluiten"); ok = False
+
+        # 2b. maanden na de stand-datum (vooruitgeboekte posten) horen niet in de matrix
+        stand = (data.get('meta') or {}).get('stand', '')[:7]
+        later = [m for m in months if stand and m > stand]
+        if later:
+            print(f"[FOUT] de matrix bevat maanden na de stand-datum ({later[0]} t/m {later[-1]}): vooruitgeboekte posten. "
+                  "Haal matrix, tech, grootboekdetail en controletotalen opnieuw op met het datumfilter uit data-ophalen.md (Date < eerste dag van de volgende maand)"); ok = False
 
         # 3. gl ↔ matrix (W-cellen)
         if gl:

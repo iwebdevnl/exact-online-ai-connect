@@ -113,7 +113,7 @@ saldo klopt met de werkelijke bankstand.
 ```json
 { "division": <id>, "service": "Bulk", "entity": "Cashflow/Receivables",
   "select": "AccountName,AmountDC,DueDate,InvoiceNumber,Status",
-  "filters": {"Status": [20, 30]} }
+  "filters": {"Status": [20, 30, 40]} }
 ```
 
 Idem `Cashflow/Payments`. `select` is verplicht; een openstaande verkoopfactuur is

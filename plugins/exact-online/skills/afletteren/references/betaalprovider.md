@@ -22,7 +22,7 @@ Gebruik in deze volgorde:
    payout-rapport (CSV of PDF) van die uitbetaling. Daarin staan per betaling het bedrag, de
    referentie (vaak het factuur- of ordernummer) en de kosten. Dit is de betrouwbaarste bron.
 2. **De betaalconditie of omschrijving.** `Bulk/Cashflow/Receivables` met `select` en
-   `filters: {"Status": [20, 30]}` geeft per open factuur `PaymentCondition`,
+   `filters: {"Status": [20, 30, 40]}` geeft per open factuur `PaymentCondition`,
    `PaymentConditionDescription` en `PaymentReference`. Facturen met de betaalconditie van de
    provider zijn kandidaten.
 3. **Bedrag en datum.** Als laatste: open facturen waarvan de som min de kosten op de uitbetaling

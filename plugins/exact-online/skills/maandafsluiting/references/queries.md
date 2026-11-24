@@ -117,12 +117,12 @@ samen. Hetzelfde geldt voor `cost_rel`.
 
 ```json
 {"table":"Cashflow/Receivables","select":["Account","AccountCode","AccountName","AmountDC","DueDate","InvoiceDate","InvoiceNumber","Description","Status","EntryNumber"],
- "filters":[{"column":"Status","operator":"IN","values":[20,30]}],"limit":10000}
+ "filters":[{"column":"Status","operator":"IN","values": [20, 30, 40]}],"limit":10000}
 ```
 
 Idem met `Cashflow/Payments` voor `pay`. Hetzelfde kan via `read_operation`
 (service `Bulk`, entity `Cashflow/Receivables`, zelfde velden in `select`, filter
-`{"Status": [20, 30]}`, paginering met `page_token`); dat is actueler en de enige weg
+`{"Status": [20, 30, 40]}`, paginering met `page_token`); dat is actueler en de enige weg
 als de analyse-tabel nog niet gesynchroniseerd is. In beide bronnen is een openstaande
 verkoopfactuur negatief en een openstaande inkoopfactuur positief; een creditnota heeft
 het omgekeerde teken. Het script rekent daarmee, dus keer zelf geen tekens om.

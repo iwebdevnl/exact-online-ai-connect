@@ -3,8 +3,9 @@
 Optionele stap. Levert granulaire subcategorieën binnen een Type-sectie, bijvoorbeeld
 Personeelskosten (Type 125) uitgesplitst naar Lonen, Sociale lasten en Pensioenlasten.
 
-Niet elke administratie heeft RGS-mappings geconfigureerd. Ontbreken ze, val dan terug op de
-Type-classificatie uit de hoofdskill.
+Niet elke administratie heeft RGS-mappings geconfigureerd, en binnen een administratie kan een
+deel van de rekeningen alleen een mapping in het basisschema (`GLSchemeCode = "1"`) hebben.
+Ontbreken ze, val dan terug op de Type-classificatie uit de hoofdskill.
 
 ## Ophalen
 
@@ -15,13 +16,16 @@ Met `read_operation`:
   "service": "Financial",
   "entity": "GLAccountClassificationMappings",
   "division": {division},
-  "select": "GLAccountCode,ClassificationCode,ClassificationDescription,GLSchemeCode,GLSchemeDescription",
-  "top": 60
+  "select": "GLAccountCode,ClassificationCode,ClassificationDescription,GLSchemeCode,GLSchemeDescription"
 }
 ```
 
-Pagineer volledig met `skip`, dit endpoint kan 200 tot 600 records bevatten (meerdere schemes
-per rekening).
+Laat `top` weg: dit endpoint ondersteunt geen `skip` (fout `PAGINATION_CURSOR_REQUIRED`) en met
+`top` krijg je geen vervolgcursor. Zonder `top` haalt de koppeling zelf tot drie pagina's van 60
+op; staat `data_completeness.has_more` daarna op `true`, roep `read_operation` dan opnieuw aan met
+alleen `division`, `service`, `entity` en de `page_token` uit `next_page.page_token`, tot
+`has_more` op `false` staat. Het endpoint kan 200 tot 800 records bevatten (meerdere schemes per
+rekening).
 
 ## Datastructuur per record
 
@@ -74,6 +78,7 @@ Komt een rekening in meerdere RGS-versies voor (3.1 en 3.2), gebruik dan de hoog
 | WBedVkk | Verkoopkosten | Reclame- en advertentiekosten |
 | WBedAlk | Algemene kosten | Accountantskosten |
 | WFbe | Financiële baten en lasten | |
+| WOvt | Overige rentebaten en soortgelijke opbrengsten | Rentebaten overige rekeningen-courant |
 | WFbeRls | Rentelasten | Rentelasten obligatieleningen |
 | WRed | Resultaat deelnemingen | Resultaat deelnemingen (dividend) |
 | WBel | Belastingen | Vennootschapsbelasting |
@@ -82,8 +87,8 @@ Komt een rekening in meerdere RGS-versies voor (3.1 en 3.2), gebruik dan de hoog
 
 - Binnen Type 125 (Personeelskosten): splits naar `WPerLes` Lonen en salarissen, `WPerSol`
   Sociale lasten, `WPerPen` Pensioenlasten, `WPerOpl` Overige personeelskosten.
-- Binnen Type 121, 123 en 126 (Overige bedrijfskosten): splits naar `WBedKan` Kantoorkosten,
+- Binnen Type 120, 121, 123 en 126 (Overige bedrijfskosten): splits naar `WBedKan` Kantoorkosten,
   `WBedHui` Huisvestingskosten, `WBedVkk` Verkoopkosten, `WBedAlk` Algemene kosten.
 - Ontbreekt de RGS-mapping voor een rekening, gebruik dan het Type-label als subsectie:
-  121 = Verkoop- en beheerskosten, 123 = Research en development, 126 = Huisvestings- en
-  overige kosten.
+  120 = Overige kosten, 121 = Verkoop- en beheerskosten, 123 = Research en development,
+  126 = Huisvestings-, kantoor-, vervoer- en verkoopkosten.

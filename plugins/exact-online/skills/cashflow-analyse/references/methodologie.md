@@ -43,7 +43,7 @@ crediteurenstand (−AmountDC) → kaseffect + (betaling uitgesteld).
 ## 3. Indirecte methode, opbouw
 
 ```
-Nettoresultaat                                    = − Σ kaseffect omkeren? nee: = − Σ mutatie(W)
+Nettoresultaat                                    = − Σ mutatie(W)
   (alle W-rekeningen samen; winst = − Σ mutatie(W))
 + Afschrijvingen en overige non-cash posten        (Type 35 terugname; bij ontbreken: Type 122)
 ± Mutatie werkkapitaal:
@@ -58,7 +58,7 @@ Nettoresultaat                                    = − Σ kaseffect omkeren? ne
 − Investeringen in vaste/overige activa (30,32, bruto)
 = Investeringskasstroom
 
-± Mutatie eigen vermogen excl. resultaat (50,52) en leningen (55,60)
+± Mutatie eigen vermogen excl. resultaat (50,52), leningen (55,60) en rekening-courant groep (65)
 = Financieringskasstroom
 
 Netto kasstroom = operationeel + investering + financiering
@@ -78,8 +78,8 @@ kasstroom van de indirecte methode:
 ```
 Ontvangen van klanten        = omzet (110)                       − Δ debiteuren (20,21)
 Betaald aan leveranciers      = − (kostprijs 111 + overige inkoop) + Δ crediteuren (22) − Δ voorraad (40)
-Betaald aan personeel         = − (personeelskosten 125,126)      + Δ personeel te betalen (25)
-Overige operationele uitgaven = − (overige kosten 120,121,123,130) − Δ vooruitbetaald (26) + Δ overlopend (27)
+Betaald aan personeel         = − (personeelskosten 125)          + Δ personeel te betalen (25)
+Overige operationele uitgaven = − (overige kosten 120,121,123,126,130) − Δ vooruitbetaald (26) + Δ overlopend (27)
 Belastingen                   = − (belasting 150) + Δ btw (24) + Δ belasting te betalen (29,100)
 Rente                         = rente (160)
 = Operationele kasstroom (gelijk aan indirecte methode)

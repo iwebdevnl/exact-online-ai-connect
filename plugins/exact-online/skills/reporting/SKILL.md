@@ -35,18 +35,18 @@ aan.
 
 ## Openstaande debiteuren en crediteuren
 
-- Openstaande debiteuren: `Bulk/Cashflow/Receivables`, filter `Status` in `[20, 30]`.
+- Openstaande debiteuren: `Bulk/Cashflow/Receivables`, filter `Status` in `[20, 30, 40]`.
 - Openstaande crediteuren: `Bulk/Cashflow/Payments` (let op: dit endpoint heet "Payments"
-  in de API, ook al gaat het om crediteuren), zelfde filter `Status` in `[20, 30]`.
+  in de API, ook al gaat het om crediteuren), zelfde filter `Status` in `[20, 30, 40]`.
 - Bulk-endpoints eisen een `select`; zonder select weigert de koppeling de aanroep
   ("Bulk-service vereist een veldselectie"), en een ongewijzigde herhaling faalt opnieuw.
 - In `Cashflow/Receivables` is een openstaande verkoopfactuur negatief (keer het teken om bij
   het tonen) en een creditnota positief; in `Cashflow/Payments` is een openstaande
   inkoopfactuur positief. Tel met het teken, niet met absolute waarden, anders tellen
   creditnota's dubbel.
-- `Status` 40 (verwerkt in een betaal- of incassobatch, nog niet afgeletterd) valt buiten
-  `[20, 30]`. Het grootboeksaldo van debiteuren is daardoor hoger dan de som van deze lijst
-  zolang er een incassobatch onderweg is.
+- Neem `Status` 40 (verwerkt in een betaal- of incassobatch, nog niet afgeletterd) mee: die
+  posten staan nog open in de boeken. Met alleen `[20, 30]` is de lijst lager dan het
+  grootboeksaldo zolang er een incassobatch onderweg is. Toon status 40 desgewenst apart.
 - Ontvangen geld dat nog niet aan een factuur is gekoppeld staat NIET in Cashflow/Receivables,
   maar in `Read/ReceivablesList` met filter `InvoiceNumber = 0` (crediteuren:
   `Read/PayablesList`). Die twee staan niet in de analyse-database, dus de volledige positie en
@@ -59,7 +59,7 @@ Met `read_operation`:
   "service": "Bulk",
   "entity": "Cashflow/Receivables",
   "division": {division},
-  "filters": { "Status": [20, 30] },
+  "filters": { "Status": [20, 30, 40] },
   "select": "AccountName,AmountDC,DueDate,InvoiceNumber"
 }
 ```

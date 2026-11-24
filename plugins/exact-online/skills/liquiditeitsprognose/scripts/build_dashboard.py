@@ -34,10 +34,37 @@ def normalize_rows(rows):
         out.append({(k if k in ALIASES else _snake(k)): v for k, v in r.items()})
     return out
 
+OPEN_VELDEN = {'account_name': 'naam', 'amount_dc': 'bedrag', 'due_date': 'vervaldatum',
+               'invoice_date': 'factuurdatum', 'invoice_number': 'factuurnr'}
+
+def normalize_open(rows):
+    """Open posten: accepteer ook de veldnamen van de koppeling (AccountName/account_name, ...) en
+    kort datums in tot JJJJ-MM-DD (de koppeling levert '2026-06-30T00:00:00.000Z')."""
+    out = []
+    for r in rows or []:
+        x = {}
+        for k, v in r.items():
+            if k.startswith('__'):
+                continue
+            x[OPEN_VELDEN.get(_snake(k), k)] = v
+        for veld in ('vervaldatum', 'factuurdatum'):
+            if isinstance(x.get(veld), str):
+                x[veld] = x[veld][:10]
+        out.append(x)
+    return out
+
 def normalize_division(d):
     for veld in ('matrix', 'tech', 'gl'):
         if veld in d:
             d[veld] = normalize_rows(d[veld])
+    if isinstance(d.get('open'), dict):
+        for veld in ('debiteuren', 'crediteuren'):
+            d['open'][veld] = normalize_open(d['open'].get(veld))
+    # een leeg servertotaal (geen open posten) komt als null terug: behandel als 0
+    c = d.get('controls') or {}
+    for veld in ('receivables_total', 'payables_total', 'receivables_count', 'payables_count'):
+        if veld in c and c[veld] is None:
+            c[veld] = 0
 
 def fail(msg):
     print(f"FOUT: {msg}", file=sys.stderr)
@@ -82,9 +109,16 @@ def check_division(d):
     # 3. open posten: totalen en aantallen berekenen (en tegen controls houden indien aanwezig)
     deb = d['open'].get('debiteuren', [])
     cred = d['open'].get('crediteuren', [])
-    d['open']['deb_total'] = round(sum(abs(x['bedrag']) for x in deb), 2)
+    # Tekenvast: het gangbare teken van de lijst is "openstaand" (debiteuren komen negatief uit Exact,
+    # crediteuren positief). Een post met het omgekeerde teken is een creditnota of vooruitbetaling en
+    # telt als aftrek. Per post de absolute waarde nemen zou zo'n post bij de vordering optellen.
+    for rows in (deb, cred):
+        f = -1.0 if sum(x['bedrag'] for x in rows) < 0 else 1.0
+        for x in rows:
+            x['open'] = round(f * x['bedrag'], 2)
+    d['open']['deb_total'] = round(sum(x['open'] for x in deb), 2)
     d['open']['deb_count'] = len(deb)
-    d['open']['cred_total'] = round(sum(abs(x['bedrag']) for x in cred), 2)
+    d['open']['cred_total'] = round(sum(x['open'] for x in cred), 2)
     d['open']['cred_count'] = len(cred)
     c = d.get('controls') or {}
     if 'receivables_total' in c and abs(abs(c['receivables_total']) - d['open']['deb_total']) > 0.01:
@@ -121,6 +155,11 @@ def main():
         check_division(d)
         # lopende maand: laatste datamaand == maand van de stand-datum
         last = max(month_key(r) for r in d['matrix'])
+        if last > data['meta']['stand'][:7]:
+            fail(f"administratie {d.get('name', '?')}: de matrix loopt door tot {last}, na de stand-datum "
+                 f"({data['meta']['stand']}). Dat zijn vooruitgeboekte posten; ze vertekenen het ankerpunt en de "
+                 "run-rate van de scenario's. Haal matrix, tech, grootboekdetail en controletotalen opnieuw op met "
+                 "het datumfilter uit references/data-ophalen.md (Date < eerste dag van de volgende maand).")
         d['meta']['partial'] = (last == data['meta']['stand'][:7])
 
     logo_uri = ''  # geen logo: de merkbalk toont alleen de titel

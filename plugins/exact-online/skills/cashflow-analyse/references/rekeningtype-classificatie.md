@@ -1,7 +1,8 @@
 # Rekeningtype → kasstroomcategorie (Exact Online)
 
-Dit is de **officiële, volledige** `GLAccount.Type`-lijst (uit het entiteitsschema). Deze codes
-zijn platform-breed identiek in elke administratie. Classificeer hierop, niet op rekeningnummer
+Dit is de `GLAccount.Type`-lijst uit het entiteitsschema, aangevuld met type 65 (Intercompany):
+dat staat niet in het schema, maar komt in de praktijk voor op de rekening-courant met
+groepsmaatschappijen. Deze codes zijn platform-breed identiek in elke administratie. Classificeer hierop, niet op rekeningnummer
 of -naam. De generator
 (`scripts/build_cashflow_workbook.py` in deze skill) bevat exact
 dezelfde map.
@@ -32,6 +33,7 @@ Kasvuistregel: **kaseffect = − mutatie(AmountDC)** voor elke niet-liquide reke
 | 52 | Retained earnings | B | Financiering | Eigen vermogen: winstreserve/uitkering |
 | 55 | Long term debt | B | Financiering | Langlopende schuld |
 | 60 | Current portion of debt | B | Financiering | Kortlopend deel langlopende schuld |
+| 65 | Intercompany | B | Financiering | Rekening-courant groepsmaatschappijen |
 | 110 | Revenue | W | Operationeel (resultaat) | Omzet |
 | 111 | Cost of goods | W | Operationeel (resultaat) | Kostprijs omzet |
 | 120 | Other costs | W | Operationeel (resultaat) | Overige kosten |
@@ -39,7 +41,7 @@ Kasvuistregel: **kaseffect = − mutatie(AmountDC)** voor elke niet-liquide reke
 | 122 | Depreciation costs | W | Operationeel (resultaat) | Afschrijvingskosten (non-cash) |
 | 123 | Research and development | W | Operationeel (resultaat) | R&D |
 | 125 | Employee costs | W | Operationeel (resultaat) | Personeelskosten |
-| 126 | Employment costs | W | Operationeel (resultaat) | Werkgeverslasten |
+| 126 | Employment costs | W | Operationeel (resultaat) | Bedrijfskosten (huisvesting, kantoor, vervoer, verkoop) |
 | 130 | Exceptional costs | W | Operationeel (resultaat) | Bijzondere lasten |
 | 140 | Exceptional income | W | Operationeel (resultaat) | Bijzondere baten |
 | 150 | Income taxes | W | Operationeel (resultaat) | Belasting over resultaat |
@@ -57,6 +59,12 @@ Kasvuistregel: **kaseffect = − mutatie(AmountDC)** voor elke niet-liquide reke
   - Type 122 (afschrijvingskosten, W) staat in het resultaat; de terugname via 35 compenseert
     dit. **Heeft de administratie geen Type 35** (afschrijving wordt direct op 30 geboekt), leid
     de terugname dan af uit Type 122 en presenteer de investeringskasstroom netto, met een notitie.
+- **Type 126 is geen loon.** De Engelse naam "Employment costs" misleidt: in het standaardschema
+  van Exact hangen hieronder huur, kantoor-, auto- en verkoopkosten. Lonen, sociale lasten en
+  pensioen staan op type 125. In de directe methode telt 126 daarom bij de overige operationele
+  uitgaven, niet bij "betaald aan personeel".
+- **Intercompany (65).** Rekening-courant met groepsmaatschappijen, standaard onder financiering.
+  Loopt er gewoon handelsverkeer over, benoem dan dat een deel eigenlijk werkkapitaal is.
 - **Winstbestemming (52).** Het overboeken van het resultaat naar de winstreserve is non-cash en
   valt binnen het eigen vermogen weg (beide benen non-cash). Alleen werkelijke uitkeringen
   (dividend) zijn een financieringsuitstroom. Bij een analyse binnen het lopende jaar speelt dit

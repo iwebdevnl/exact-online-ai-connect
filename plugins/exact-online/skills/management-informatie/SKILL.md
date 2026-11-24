@@ -24,6 +24,10 @@ Roep `get_started` aan. Heeft de gebruiker meer dan één administratie, laat he
 eerder al gebruikte. Lees in de respons ook het abonnement af, zie "Beschikbaarheid en
 abonnement" hieronder.
 
+Stuur bij elke `analyze_data` ook `"ignore_context": true` mee. De koppeling onthoudt een eerder
+opgezochte relatie en filtert een brede analyse daar anders stil op; het antwoord draagt dan
+`context_applied`, en de cijfers zijn niet van de hele administratie.
+
 ## Databronnen
 
 ### Fundamentele regel: bedragen altijd via TransactionLines
@@ -65,6 +69,9 @@ zijn:
 
 - Totale omzet, kosten en resultaat, dit jaar tegenover vorig jaar: `Read/ProfitLossOverview`
   (select `CurrentYear,CurrentPeriod,RevenueCurrentYear,CostsCurrentYear,ResultCurrentYear,RevenuePreviousYear,CostsPreviousYear,ResultPreviousYear`).
+  De cijfers van vorig jaar zijn het hele boekjaar, die van dit jaar alles wat tot nu toe in het
+  boekjaar is geboekt (ook vooruitgeboekte posten): vergelijk ze dus niet als gelijke periodes.
+  `RevenueCurrentYear` telt alleen rekeningen van Type 110; al het andere staat onder kosten.
 - Omzet en kosten per grootboekrekening of per periode: `Financial/ReportingBalance` per periode,
   gekoppeld aan `GLAccount.Type` via `Financial/GLAccounts`. Gebruik daarvoor `read_operation`,
   niet `analyze_data`: de analyse-kopie van ReportingBalance kan verwerkte periodes dubbel tellen.
@@ -89,7 +96,7 @@ andere op 4000+. Filter daarom altijd op `GLAccount.Type` via de JOIN:
 | 122 | Afschrijvingskosten |
 | 123 | Research en development |
 | 125 | Personeelskosten (lonen, sociale lasten, pensioen) |
-| 126 | Overige personeelsgebonden kosten (huisvesting, transport, kantoor) |
+| 126 | Bedrijfskosten: huisvesting, kantoor, vervoer en verkoop (de API noemt dit "Employment costs", maar het is geen loon) |
 | 130 | Bijzondere lasten |
 | 140 | Bijzondere baten |
 | 150 | Belasting over het resultaat |
@@ -97,6 +104,14 @@ andere op 4000+. Filter daarom altijd op `GLAccount.Type` via de JOIN:
 
 Kosten in brede zin zijn dus `t1.Type in (111, 120, 121, 122, 123, 125, 126)`. Filter je
 alleen op `BalanceType = 'W'`, dan tel je omzet en kosten door elkaar op.
+
+**Niet-ingedeelde rekeningen (Type 90 met `BalanceType` W).** Sommige administraties hebben hun
+resultaatrekeningen nooit een type gegeven: omzet en kosten staan dan op Type 90 (General) en
+vallen buiten elke selectie hierboven, zodat de omzet op Type 110 nul of te laag uitkomt.
+Controleer dat één keer per administratie met de som per `t1.Type` (filter `t1.BalanceType = 'W'`,
+`groupBy: ["t1.Type"]`). Staat er een wezenlijk bedrag op Type 90, zeg dat dan, toon die
+rekeningen met hun omschrijving en laat de gebruiker aanwijzen wat omzet is, in plaats van een
+omzet van nul te rapporteren.
 
 **Meerdere boekjaren:** voeg altijd `t0.Type != 310` toe. De jaarafsluiting boekt elke
 W&V-rekening van een afgesloten jaar tegen zichzelf terug, waardoor dat jaar zonder dit
@@ -150,12 +165,26 @@ Met `read_operation`:
 }
 ```
 
-Voed de gevonden codes daarna als filter in ReportingBalance. Laat `ReportingPeriod` weg,
-het banksaldo is cumulatief. Neem hieronder de codes over die stap 1 opleverde en typ nooit
-zelf een nummer of een nummerbereik: welke nummers een administratie voor bank en kas
-gebruikt ligt niet vast.
+Het saldo is de beginbalans van het boekjaar plus de mutaties van dit jaar. `ReportingBalance`
+bevat alleen mutaties; de beginbalans zit daar niet in en haal je apart op. Neem hieronder de
+codes over die de vorige aanroep opleverde en typ nooit zelf een nummer of een nummerbereik:
+welke nummers een administratie voor bank en kas gebruikt ligt niet vast.
 
-Met `read_operation`:
+Beginbalans, met `read_operation`:
+
+```json
+{
+  "service": "Openingbalance",
+  "entity": "CurrentYear/AfterEntry",
+  "division": {division},
+  "filters": { "GLAccountCode": ["<code1 uit stap 1>", "<code2 uit stap 1>", "<...>"] },
+  "select": "GLAccountCode,GLAccountDescription,Amount,BalanceSide,ReportingYear"
+}
+```
+
+Geen rij voor een rekening betekent beginbalans 0.
+
+Mutaties van dit jaar (laat `ReportingPeriod` weg), met `read_operation`:
 
 ```json
 {
@@ -170,8 +199,12 @@ Met `read_operation`:
 }
 ```
 
-Cumulatief banksaldo is de som van Amount over die rekeningen. ReportingBalance levert een rij
-per rekening, periode en Type: blader met `page_token` tot alle rijen binnen zijn.
+Banksaldo per rekening is `Amount` uit de beginbalans plus de som van `Amount` uit de mutaties.
+ReportingBalance levert een rij per rekening, periode en boekingssoort: blader met `page_token`
+tot `data_completeness.has_more` op `false` staat. Met analyse kan het in één aanroep:
+`analyze_data` op `Financial/TransactionLines` met de JOIN op GLAccounts, `SUM(AmountDC)`,
+`groupBy: ["t1.Type"]`, zonder datum- of jaarfilter; het saldo is de som van de typen 10, 12, 14
+en 16. Vraag hoe dan ook of het saldo klopt met de bank: niet-verwerkte afschriften ontbreken.
 
 ### Stap 2: te ontvangen (debiteuren)
 
@@ -208,7 +241,7 @@ Met `read_operation`:
   "service": "Bulk",
   "entity": "Cashflow/Payments",
   "division": {division},
-  "filters": { "Status": [20, 30] },
+  "filters": { "Status": [20, 30, 40] },
   "select": "AccountName,AmountDC,DueDate,InvoiceNumber"
 }
 ```
@@ -235,8 +268,7 @@ Met `analyze_data`:
     "joins": [{
       "table": "Financial/GLAccounts",
       "type": "INNER",
-      "on": { "leftColumn": "GLAccountCode", "rightColumn": "Code" },
-      "select": ["Code", "Description"]
+      "on": { "leftColumn": "GLAccountCode", "rightColumn": "Code" }
     }],
     "aggregations": [
       { "function": "SUM", "column": "AmountDC", "alias": "Omzet", "sign": -1 }
@@ -245,7 +277,7 @@ Met `analyze_data`:
       { "column": "t1.Type", "operator": "=", "value": 110 },
       { "column": "t0.Type", "operator": "!=", "value": 310 },
       { "column": "Date", "operator": ">=", "value": "<startdatum>" },
-      { "column": "Date", "operator": "<=", "value": "<einddatum>" }
+      { "column": "Date", "operator": "<", "value": "<dag na de einddatum>" }
     ],
     "dateGroupBy": [
       { "column": "Date", "part": "YEAR", "alias": "Jaar" },
@@ -259,8 +291,13 @@ Met `analyze_data`:
 }
 ```
 
-Vul `<startdatum>` en `<einddatum>` (JJJJ-MM-DD) met de gevraagde periode; gebruik geen vaste
-datums uit dit voorbeeld. Omzet staat credit en is dus negatief in TransactionLines. `"sign": -1` op de aggregatie
+Vul `<startdatum>` en `<dag na de einddatum>` (JJJJ-MM-DD) met de gevraagde periode; gebruik
+geen vaste datums uit dit voorbeeld. De bovengrens is bewust `<` met de dag ná de einddatum: de
+datumkolom is tekst met een tijdstempel, waardoor `<=` met de einddatum zelf alle boekingen van
+die laatste dag weglaat (bij een maandeinde zijn dat er veel). Zet in de JOIN geen `select`: elke
+kolom daarin wordt een groepering, en je krijgt dan omzet per rekening per kwartaal in plaats van
+één regel per kwartaal. Loopt de periode tot vandaag, dan tellen vooruitgeboekte posten met een
+latere datum niet mee; dat is de bedoeling. Omzet staat credit en is dus negatief in TransactionLines. `"sign": -1` op de aggregatie
 draait dat direct om, zodat je niet achteraf hoeft te ABS-en. Laat je `sign` weg, gebruik
 dan ABS() bij weergave en let op de sorteerrichting (`ASC` = hoogste omzet eerst).
 
@@ -268,7 +305,7 @@ dan ABS() bij weergave en let op de sorteerrichting (`ASC` = hoogste omzet eerst
 
 | Vraag | Aanpassing |
 |---|---|
-| Omzet per categorie | Voeg `"groupBy": ["t1.Code", "t1.Description"]` toe, geeft bijv. Abonnementen vs Maatwerk vs Overig |
+| Omzet per categorie | Voeg `"select": ["Code", "Description"]` toe aan de JOIN en `"groupBy": ["t1.Code", "t1.Description"]`, geeft bijv. Abonnementen vs Maatwerk vs Overig |
 | Omzet per klant | Voeg `"select": ["AccountName"]` en `"groupBy": ["AccountName"]` toe |
 | Omzet per maand | Zet `part` in `dateGroupBy` op `MONTH` in plaats van `QUARTER` |
 | Omzet per kostenplaats | Voeg `CostCenter` toe aan `select` en `groupBy` |
