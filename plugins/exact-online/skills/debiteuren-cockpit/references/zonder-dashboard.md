@@ -1,38 +1,7 @@
----
-name: debiteurenbeheer
-description: >
-  Deze skill moet gebruikt worden wanneer de gebruiker openstaande debiteuren wil opvolgen,
-  betaalgedrag wil analyseren of herinneringen wil voorbereiden in Exact Online:
-  ouderdomsanalyse, escalatie bij langdurig openstaande posten en concept-herinneringsmails.
+# Zonder dashboard: overzicht en herinneringen via read_operation
 
-  Triggers: 'debiteurenbeheer', 'openstaande facturen opvolgen', 'betalingsherinneringen',
-  'wie moet nog betalen', 'achterstallige facturen', 'ouderdomsanalyse', 'wanbetalers',
-  'betaalgedrag', 'DSO', 'welke klanten betalen te laat'.
-  Alleen lezen en voorbereiden: de skill boekt niets. Ontvangen betalingen koppelen aan facturen
-  (afletteren) hoort bij de skill afletteren; een vooruitkijkende liquiditeitsprognose bij
-  liquiditeitsprognose.
----
-
-# Debiteurenbeheer
-
-Proactief debiteurenbeheer: analyseer betaalgedrag, identificeer risico's, en bereid
-herinneringsacties voor. Het doel is niet alleen zien wie te laat betaalt, maar ook
-waarom en wat je eraan kunt doen.
-
-## Waarom proactief debiteurenbeheer
-
-Veel ondernemers kijken pas naar debiteuren als het geld opraakt. Door structureel te
-monitoren verbeter je de cashflow, verlaag je het afschrijvingsrisico, en versterk je de
-klantrelatie (een vriendelijke herinnering is beter dan een boze brief na 90 dagen).
-
-## Analyse Workflow
-
-### Stap 0: Administratie kiezen
-
-Roep `get_started` aan. Heeft de gebruiker meer dan één administratie, laat hem dan kiezen
-(`get_divisions` of `list_administrations`). Stuur daarna bij elke `read_operation` en
-`analyze_data` het administratienummer expliciet mee in `division` (een getal), ook als je het
-eerder al gebruikte. Lees in de respons ook het abonnement af: stap 4 vereist Trial of Analytics.
+Deze route werkt op elk abonnement, ook zonder analyse en zonder code-uitvoering. Stuur bij elke
+aanroep `division` expliciet mee.
 
 ### Stap 1: Totaaloverzicht ophalen
 
@@ -185,11 +154,13 @@ factuur heeft een **positief** `Amount`, een creditnota en een ongekoppelde ontv
 met `InvoiceNumber = 0` is hij gelijk aan min de som van `AmountDC` in Cashflow/Receivables over
 status 20, 30 en 40. Klopt dat niet, dan mis je een pagina of een status.
 
-**Ontvangen geld zonder factuur.** Een regel met `InvoiceNumber = 0` in ReceivablesList is een
+**Ontvangen geld zonder factuur.** Een regel met `InvoiceNumber = 0` en een negatief `Amount` is een
 ontvangst die nog niet aan een factuur is gekoppeld. Die staat niet in Cashflow/Receivables.
 Meld zulke regels apart ("ontvangen, nog niet afgeletterd") in plaats van de klant een
 herinnering te sturen voor een factuur die mogelijk al betaald is, en verwijs voor het koppelen
 naar de skill afletteren. Filter er gericht op met `filters: { "InvoiceNumber": 0 }`.
+Een **positief** bedrag zonder factuurnummer is juist een vordering, meestal een gestorneerde incasso: de
+oorspronkelijke factuur kan als betaald staan. Zoek de reden uit en spreek een nieuwe betaling af.
 
 ### Stap 4: Omzetvolume per klant (via analyze_data)
 
@@ -239,12 +210,11 @@ De som over alle klanten sluit aan op `RevenueCurrentYear` uit `Read/ProfitLossO
 over perioden spreiden; het is dus geen aantal facturen. De kolommen komen in kleine letters
 terug (`account_name`).
 
-**Betaalgedrag per klant is met deze bronnen niet te berekenen.** Daarvoor heb je per factuur
-zowel de factuurdatum als de betaaldatum nodig, en die combinatie zit niet in
-AgingReceivablesList, Cashflow/Receivables of de omzetregels in TransactionLines. Benader het in plaats
-daarvan met de ouderdomsanalyse uit stap 2: het bedrag per klant in AgeGroup3 en AgeGroup4 is de
-bruikbaarste indicator van structureel laat betalen die zonder betaaldatums beschikbaar is.
-Beloof de gebruiker geen betaaltermijn in dagen per klant.
+**Betaalgedrag per klant.** Afgeletterde facturen (Cashflow/Receivables, `Status` 50) dragen een
+vervaldatum (`DueDate`) en een afletterdatum (`EndDate`). Het verschil is het aantal dagen te laat. Neem
+alleen `TransactionType` 20 (verkoopfactuur) en gebruik de mediaan, niet het gemiddelde. Letterdatum is
+niet altijd betaaldatum: zijn op één dag veel oude facturen afgeletterd, laat die dag dan weg. Reken dit
+alleen uit over een complete lijst; de scripts van de cockpit doen het voor alle klanten tegelijk.
 
 **Let op**: Bij status `syncing` op analyze_data, of de fout `SYNC_IN_PROGRESS` (de
 analyse-omgeving wordt nog ingericht), val terug op de REST API endpoints
@@ -281,7 +251,7 @@ status 40 (lopende incasso) en klanten met een ongekoppelde ontvangst over tot d
 |----------|-------|------|
 | 1-14 dagen over vervaldatum | Vriendelijke herinnering | "Ter herinnering..." |
 | 15-30 dagen | Tweede herinnering | "Wij verzoeken u vriendelijk..." |
-| 31-60 dagen | Formele aanmaning | "Ondanks eerdere herinneringen..." |
+| 31-60 dagen | Formele aanmaning | "Ondanks eerdere herinneringen..." (alleen als die echt verstuurd zijn) |
 | 61-90 dagen | Laatste waarschuwing | "Bij uitblijven van betaling..." |
 | >90 dagen | Escalatie naar incasso | Adviseer externe incasso of juridische stappen |
 
@@ -348,7 +318,10 @@ onvolledig opgehaalde lijst, zeg dat er dan bij.
 | AgingReceivablesList heeft 0 filterbare velden | Sorteren en filteren doe je zelf op de output |
 | analyze_data kan status `syncing` hebben | Check `list_available_tables`, val terug op de REST-endpoints die altijd actueel zijn |
 | analyze_data en list_available_tables bestaan niet op Essentials | Alleen op Trial en Analytics. Op Essentials vervalt stap 4 en komt de totale omzet uit ProfitLossOverview |
-| Omzet per klant via TransactionLines | JOIN GLAccounts, `t1.Type = 110`; niet filteren op `Type = 20` (boekingssoort, saldeert naar nul). Bevat geen betaaldatum |
+| Omzet per klant via TransactionLines | JOIN GLAccounts, `t1.Type = 110`; niet filteren op `Type = 20` (boekingssoort, saldeert naar nul) |
+
+**Consumenten.** Incassokosten mag je een consument pas rekenen na een aanmaning met een termijn van
+veertien dagen, die ingaat op de dag na ontvangst en die het bedrag van de kosten noemt.
 
 ## Communicatie
 

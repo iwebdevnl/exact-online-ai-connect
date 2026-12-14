@@ -48,17 +48,18 @@ All skill content is in Dutch, matching the accounting vocabulary of Exact Onlin
 | `boekingsvoorstellen` | Reviewing and booking open purchase proposals (Scan & Herken, Peppol/UBL) |
 | `btw-aangifte-assistent` | Checking or preparing a VAT return, ICP |
 | `creditcard-aflettering` | Processing a credit card or PSP statement end to end |
-| `debiteurenbeheer` | Chasing receivables, escalation, reminder drafts |
+| `debiteuren-cockpit` | Chasing receivables: work list, payment behaviour, DSO, reminder drafts; in chat or as a dashboard |
 | `liquiditeitsprognose` | Interactive cash flow and liquidity dashboard with scenarios |
 | `maandafsluiting` | Month or quarter close checklist, optional close dashboard |
-| `management-informatie` | Commercial steering information and KPIs |
+| `management-cockpit` | Steering information: P&L, margin, customers, balance sheet, budget; in chat or as a dashboard |
 
 ## Requirements
 
 - An Exact Online AI Connect subscription. Trial and Analytics plans include the analysis tools
   (`analyze_data`); the Essentials plan does not, and the skills say so where it matters.
-- `liquiditeitsprognose` and the `maandafsluiting` dashboard run bundled Python scripts, so they need
-  `python3` (no extra packages). Every other skill works without it.
+- `liquiditeitsprognose` and the dashboards of `management-cockpit`, `debiteuren-cockpit` and
+  `maandafsluiting` run bundled Python scripts, so they need `python3` (no extra packages).
+  Everything else works without it.
 
 ## Support
 

@@ -1,32 +1,9 @@
----
-name: management-informatie
-description: >
-  Deze skill moet gebruikt worden bij vragen om commerciële stuurinformatie uit Exact
-  Online: managementrapport, KPI's, omzet per klant of categorie, marge, actuele kaspositie of
-  een periodevergelijking. Triggers: 'management informatie', 'managementrapport',
-  'KPI', 'stuurinformatie', 'omzet per klant', 'klantconcentratie', 'groeiers en dalers',
-  'recurring revenue', 'marge', 'hoe staan we ervoor', 'vergelijken met vorig jaar', 'QoQ', 'YoY'.
-  Een kasstroomoverzicht, liquiditeitsprognose of cashflow-dashboard hoort bij
-  liquiditeitsprognose.
----
+# Antwoord in de chat: omzet, marge, vergelijking en KPI's
 
-# Management Informatie
-
-Actuele stuurinformatie voor ondernemers, zonder Excel-exports. De ingebouwde rapportage van
-Exact Online is goed voor de boekhouder, maar te statisch voor de ondernemer die dagelijks
-wil weten hoe het bedrijf ervoor staat.
-
-## Stap 0: administratie kiezen
-
-Roep `get_started` aan. Heeft de gebruiker meer dan één administratie, laat hem dan kiezen
-(`get_divisions` of `list_administrations`). Stuur daarna bij elke `read_operation` en
-`analyze_data` het administratienummer expliciet mee in `division` (een getal), ook als je het
-eerder al gebruikte. Lees in de respons ook het abonnement af, zie "Beschikbaarheid en
-abonnement" hieronder.
-
-Stuur bij elke `analyze_data` ook `"ignore_context": true` mee. De koppeling onthoudt een eerder
-opgezochte relatie en filtert een brede analyse daar anders stil op; het antwoord draagt dan
-`context_applied`, en de cijfers zijn niet van de hele administratie.
+Voor losse vragen ("top 10 klanten", "marge dit kwartaal", "vergelijk met vorig jaar") is geen
+dashboard nodig. Deze naslag geeft per vraag de aanroep. Stuur altijd `division` en, bij
+`analyze_data`, `"ignore_context": true` mee: de koppeling filtert een brede analyse anders stil op
+een eerder opgezochte relatie (`context_applied` in het antwoord).
 
 ## Databronnen
 
@@ -116,21 +93,6 @@ omzet van nul te rapporteren.
 **Meerdere boekjaren:** voeg altijd `t0.Type != 310` toe. De jaarafsluiting boekt elke
 W&V-rekening van een afgesloten jaar tegen zichzelf terug, waardoor dat jaar zonder dit
 filter op ongeveer nul uitkomt en elke Δ-berekening onzin wordt.
-
----
-
-## Aanpak
-
-Start met een intake-vraag om te bepalen wat de ondernemer wil:
-
-> "Welk inzicht heeft u nodig? Ik kan direct ophalen:
-> 1. **Cashflow positie**, liquiditeit en verwachte in- en uitstroom
-> 2. **Omzet-analyse**, uitsplitsing per klant, categorie of afdeling
-> 3. **Marge-analyse**, bruto marge en kostprijzen
-> 4. **Vergelijking**, QoQ, MoM of YoY
-> 5. **Commerciële KPI's**, recurring vs eenmalig, klantconcentratie, groeiers en dalers"
-
-Meerdere keuzes combineren is mogelijk.
 
 ---
 
@@ -261,6 +223,7 @@ Met `analyze_data`:
 ```json
 {
   "division": {division},
+  "ignore_context": true,
   "query": {
     "table": "Financial/TransactionLines",
     "joins": [{
@@ -322,7 +285,7 @@ blijven en de tekens onderling vergelijkbaar zijn.
 
 Bruto marge = (ABS(omzet) - inkoopkosten) / ABS(omzet) x 100%.
 
-Sectorbenchmarks staan in `references/benchmarks.md`.
+Sectorbenchmarks staan in `benchmarks.md`.
 
 ---
 
@@ -345,7 +308,7 @@ filters, anders staat het afgesloten jaar op ongeveer nul en klopt elke Δ niet.
 Voer twee `analyze_data` calls uit: totalen per periode voor de samenvattingstabel, en per
 categorie per periode om te zien waar de verandering zit.
 
-Signaleringsdrempels staan in `references/benchmarks.md`.
+Signaleringsdrempels staan in `benchmarks.md`.
 
 ---
 
@@ -365,21 +328,21 @@ Inzicht in de commerciële gezondheid, voorbij de pure financiële cijfers.
 - **Gemiddeld factuurbedrag.** Een stijgend gemiddelde bij dalend volume duidt op
   verschuiving naar grotere opdrachten.
 
-De bijbehorende signaleringsdrempels staan in `references/benchmarks.md`.
+De bijbehorende signaleringsdrempels staan in `benchmarks.md`.
 
 ---
 
 ## Output en valkuilen
 
-- Rapportsjabloon: `references/rapportformat.md`.
-- Bekende API-eigenaardigheden en valkuilen: `references/valkuilen.md`. Lees dit vóór je een
+- Rapportsjabloon: `rapportformat.md`.
+- Bekende API-eigenaardigheden en valkuilen: `valkuilen.md`. Lees dit vóór je een
   query bouwt, het dekt de tekens, de JOIN-sleutel, de paginatie en de code-range-val.
 
 ## Samenwerking met andere skills
 
-- **Debiteurenbeheer**: bij signaleren van meer dan 60 dagen openstaand.
-- **Liquiditeitsprognose**: bij diepere liquiditeitsvragen.
-- **Maandafsluiting**: als de cijfers niet kloppen, check of de periode volledig gesloten is.
+- **debiteuren-cockpit**: bij signaleren van meer dan 60 dagen openstaand.
+- **liquiditeitsprognose**: bij diepere liquiditeitsvragen.
+- **maandafsluiting**: als de cijfers niet kloppen, check of de periode volledig gesloten is.
 
 ## Communicatie
 

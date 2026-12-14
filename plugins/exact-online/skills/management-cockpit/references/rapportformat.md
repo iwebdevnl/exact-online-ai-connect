@@ -43,7 +43,7 @@ TOP 5 GROEIERS                    TOP 5 DALERS
   ...                                ...
 
 AANDACHTSPUNTEN:
-[Signaleringen op basis van de opgehaalde data, zie references/benchmarks.md]
+[Signaleringen op basis van de opgehaalde data, zie benchmarks.md]
 ```
 
 De blokletter-samenvatting boven in het rapport is een verkorte weergave, geen formele
