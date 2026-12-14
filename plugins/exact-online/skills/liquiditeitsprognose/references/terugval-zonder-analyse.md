@@ -24,8 +24,7 @@ Zeg dit in één of twee zinnen tegen de gebruiker voordat je verder gaat:
   regels. Dat is te traag, botst met het callbudget van Exact (60 aanroepen per minuut
   per administratie) en is foutgevoelig om op te tellen.
 - Een liquiditeitsverloop over voorbije maanden en een kasstroomoverzicht per
-  activiteit kan dus ook niet; daarvoor is de skill `cashflow-analyse` evenmin een
-  uitweg, want die gebruikt dezelfde analyse.
+  activiteit kan dus ook niet.
 
 ## Wat wel kan: een korte-termijnprognose in de chat
 

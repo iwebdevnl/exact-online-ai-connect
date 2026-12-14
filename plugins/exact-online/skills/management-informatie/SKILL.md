@@ -6,8 +6,8 @@ description: >
   een periodevergelijking. Triggers: 'management informatie', 'managementrapport',
   'KPI', 'stuurinformatie', 'omzet per klant', 'klantconcentratie', 'groeiers en dalers',
   'recurring revenue', 'marge', 'hoe staan we ervoor', 'vergelijken met vorig jaar', 'QoQ', 'YoY'.
-  Een formele resultatenrekening hoort bij resultatenrekening-analyse, een kasstroomoverzicht
-  bij cashflow-analyse en een liquiditeitsprognose of cashflow-dashboard bij liquiditeitsprognose.
+  Een kasstroomoverzicht, liquiditeitsprognose of cashflow-dashboard hoort bij
+  liquiditeitsprognose.
 ---
 
 # Management Informatie
@@ -134,14 +134,12 @@ Meerdere keuzes combineren is mogelijk.
 
 ---
 
-## Module 1: formele resultatenrekening (doorverwijzing)
+## Module 1: resultaat op hoofdlijnen
 
-Vraagt de gebruiker om een resultatenrekening, W&V, P&L of een jaarrekening-model, gebruik
-dan de skill **`resultatenrekening-analyse`**. Die bouwt de volledige structuur conform BW2
-Titel 9, inclusief de juiste teken-conventies, tussentellingen en RGS-uitsplitsing.
-
-Bouw hier geen tweede, afwijkende P&L: dat levert per definitie andere cijfers op dan de
-skill die er wel voor bedoeld is.
+Vraagt de gebruiker om een resultatenrekening, W&V of P&L, geef dan omzet, kosten en resultaat
+uit `Read/ProfitLossOverview` en meld dat de cijfers voorlopig zijn zolang de periode open
+staat. Een formele resultatenrekening volgens BW2 Titel 9 maakt deze skill niet: zeg dat, en
+verwijs voor een jaarrekening naar het rapport in Exact Online of de accountant.
 
 ---
 
@@ -379,10 +377,9 @@ De bijbehorende signaleringsdrempels staan in `references/benchmarks.md`.
 
 ## Samenwerking met andere skills
 
-- **Resultatenrekening-analyse**: elke vraag om een formele W&V of P&L.
 - **Debiteurenbeheer**: bij signaleren van meer dan 60 dagen openstaand.
-- **Cashflow-analyse**: bij diepere liquiditeitsvragen.
-- **Periodeafsluiting**: als de cijfers niet kloppen, check of de periode volledig gesloten is.
+- **Liquiditeitsprognose**: bij diepere liquiditeitsvragen.
+- **Maandafsluiting**: als de cijfers niet kloppen, check of de periode volledig gesloten is.
 
 ## Communicatie
 

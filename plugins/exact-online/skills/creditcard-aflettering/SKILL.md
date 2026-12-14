@@ -8,7 +8,7 @@ description: >
   'creditcard afschrift importeren', 'PSP afletteren', 'Mollie verwerken', 'Stripe verwerken'.
   Begint altijd bij een afschrift (PDF) dat nog niet in Exact staat. Voor het afletteren van
   posten die al in Exact geboekt zijn (bankregels, ontvangsten, creditnota's) is de skill
-  afletteren bedoeld; voor het betalen van openstaande facturen de skill betaalvoorstel.
+  afletteren bedoeld.
 ---
 
 # Creditcard-aflettering, van PDF tot afgeletterd

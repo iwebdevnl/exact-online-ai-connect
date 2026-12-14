@@ -9,8 +9,8 @@ description: >
   administraties. Zonder analyse geeft hij een korte-termijnprognose op banksaldo en open
   posten in de chat. Triggers: 'liquiditeitsprognose', 'liquiditeitsdashboard',
   'cashflow dashboard', 'kasstroom dashboard', 'kasprojectie', 'halen we de komende maanden',
-  'scenario's liquiditeit', 'budget versus realisatie dashboard'. Wil de gebruiker een
-  Excel-werkmap met het kasstroomoverzicht, gebruik dan cashflow-analyse.
+  'scenario's liquiditeit', 'budget versus realisatie dashboard', 'cashflow-analyse',
+  'kasstroomoverzicht', 'vrije kasstroom', 'waar ging ons geld heen'.
 ---
 
 # Liquiditeitsprognose: interactief dashboard met kasprojectie
@@ -21,10 +21,9 @@ template; jouw werk is: de juiste data ophalen, het datamodel vullen, valideren,
 en overdragen. Volg die volgorde strikt: een dashboard met verkeerde cijfers is erger
 dan geen dashboard.
 
-Afbakening: `cashflow-analyse` levert een Excel-werkmap met het kasstroomoverzicht.
-Deze skill levert een interactief dashboard met scenario's en een vooruitblik. Vraagt
-iemand alleen "hoe staan we ervoor met de liquiditeit" zonder vorm, bied dan beide
-kort aan.
+Het dashboard kijkt terug (kasstroomoverzicht, directe en indirecte methode) en vooruit
+(prognose en scenario's). Een Excel-werkmap levert deze skill niet; zeg dat als de
+gebruiker er om vraagt.
 
 ## Waarom dit in elke administratie werkt
 

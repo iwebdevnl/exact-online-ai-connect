@@ -47,8 +47,7 @@ AANDACHTSPUNTEN:
 ```
 
 De blokletter-samenvatting boven in het rapport is een verkorte weergave, geen formele
-resultatenrekening. Vraagt de gebruiker om een W&V conform BW2 Titel 9, gebruik dan de skill
-`resultatenrekening-analyse`.
+resultatenrekening.
 
 **Vergelijkingen over meerdere boekjaren:** de kolom "Vorig jaar" komt uit een `analyze_data`
 query die ook `t0.Type != 310` filtert. Zonder dat filter staat er voor een afgesloten jaar
