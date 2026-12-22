@@ -20,7 +20,7 @@ The last command signs you in. Full documentation and the client compatibility m
 |---|---|
 | MCP server | One hosted HTTP server (`.mcp.json`), OAuth in the browser |
 | Commands | 4 slash commands, prefixed `exact-` |
-| Skills | 13 skills that load automatically when the question matches |
+| Skills | 11 skills that load automatically when the question matches |
 
 The plugin ships `defaultEnabled: false`, so it stays off until you enable it. That is deliberate:
 the MCP server is a paid subscription and the tools reach your live administration.

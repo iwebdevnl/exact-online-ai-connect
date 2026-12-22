@@ -18,3 +18,8 @@ jobs:
           if git ls-files '*.md' | grep -v '^\.github/' | xargs grep -niE "every (plan|client)|any client|only the analytics plan stores|SOC ?2|ISO ?42001|BigQuery"; then
             echo "Forbidden claim found"; exit 1
           fi
+      - name: Lite plugin is in sync with the full plugin
+        run: |
+          ./scripts/sync-lite.sh
+          git diff --exit-code -- plugins/exact-online-lite
+          test -z "$(git status --porcelain -- plugins/exact-online-lite)"
