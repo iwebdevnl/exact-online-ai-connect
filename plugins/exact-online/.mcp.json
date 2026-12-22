@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "exact-online": {
+    "iwebdevelopment-exact-online": {
       "type": "http",
       "url": "https://mcp-exactonline.iwebdevelopment.com"
     }

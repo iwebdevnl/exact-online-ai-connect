@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "exact-online-ai-connect",
-  "displayName": "Exact Online AI Connect",
-  "version": "1.2.0",
+  "displayName": "Exact Online AI Connect by iWebDevelopment",
+  "version": "1.2.1",
   "defaultEnabled": false,
   "description": "Connect your AI assistant to your Exact Online administration.",
   "author": { "name": "iWebDevelopment", "url": "https://www.iwebdevelopment.com" },
