@@ -1,8 +1,8 @@
-# Exact Online AI Connect (Claude Code plugin)
+# Exact Online AI Connect (Claude plugin)
 
-Connects Claude Code to your Exact Online administration through the hosted MCP server at
-`https://mcp-exactonline.iwebdevelopment.com`. You authorize in your browser on first use, so
-there are no tokens to paste into a config file.
+Connects Claude to your Exact Online administration through the hosted MCP server at
+`https://mcp-exactonline.iwebdevelopment.com`. You authorize in your browser on first use (OAuth),
+so there are no tokens to paste into a config file.
 
 ```
 /plugin marketplace add iwebdevnl/exact-online-ai-connect
@@ -11,7 +11,8 @@ there are no tokens to paste into a config file.
 /mcp
 ```
 
-The last command signs you in. Full documentation and the client compatibility matrix are in the
+The last command signs you in. The plugin contains instructions only: no scripts, no hooks and no
+local programs. Full documentation and the client compatibility matrix are in the
 [repository README](https://github.com/iwebdevnl/exact-online-ai-connect).
 
 ## What is in this plugin
@@ -20,15 +21,24 @@ The last command signs you in. Full documentation and the client compatibility m
 |---|---|
 | MCP server | One hosted HTTP server (`.mcp.json`), OAuth in the browser |
 | Commands | 4 slash commands, prefixed `exact-` |
-| Skills | 11 skills that load automatically when the question matches |
+| Skills | 2 skills that load automatically when the question matches |
 
 The plugin ships `defaultEnabled: false`, so it stays off until you enable it. That is deliberate:
 the MCP server is a paid subscription and the tools reach your live administration.
 
-## Commands
+## What it runs, sends and fetches
 
-Command names carry an `exact-` prefix so they do not collide with the Twinfield and AFAS
-plugins, which offer the same four reports.
+- It runs nothing on your machine. There are no scripts, hooks or bundled programs.
+- It connects to one host, `mcp-exactonline.iwebdevelopment.com`, operated by iWebDevelopment.
+  Your questions to the tools and the Exact Online data they return travel over that connection.
+- It reads no files, environment variables or credentials from your machine.
+- Writing to Exact Online (creating, changing or deleting a record) always goes in two steps: the
+  server returns a preview first and only executes after you confirm.
+
+How the service handles your data is described in the
+[privacy policy](https://www.iwebdevelopment.com/privacybeleid).
+
+## Commands
 
 | Command | Does |
 |---|---|
@@ -39,30 +49,31 @@ plugins, which offer the same four reports.
 
 ## Skills
 
-Skills are instructions Claude loads by itself when your question matches. You do not invoke them.
-All skill content is in Dutch, matching the accounting vocabulary of Exact Online.
+Skills are instructions Claude loads by itself when your question matches. All skill content is in
+Dutch, matching the accounting vocabulary of Exact Online.
 
 | Skill | Loads for |
 |---|---|
-| `management-cockpit` | Steering information: P&L, margin, customers, balance sheet, budget; in chat or as a dashboard |
-| `debiteuren-cockpit` | Chasing receivables: work list, payment behaviour, DSO, reminder drafts; in chat or as a dashboard |
-| `liquiditeitsprognose` | Interactive cash flow and liquidity dashboard with scenarios |
-| `maandafsluiting` | Month or quarter close checklist, optional close dashboard |
-| `btw-aangifte` | Checking or preparing a VAT return, ICP; in chat or as a dashboard |
-| `handelscockpit` | Wholesale and trade: sales, margin, orders, stock, purchasing |
-| `intercompany-cockpit` | Reconciling intercompany balances and invoices across administrations |
-| `ecommerce-cockpit` | Webshop sales by channel, returns and customers |
-| `prijs-marge-cockpit` | Prices, discounts and margin per item and customer |
 | `creditcard-aflettering` | Processing a credit card or PSP statement end to end (writes after confirmation) |
 | `mollie-afletteren` | Booking and matching Mollie settlements (writes after confirmation; needs the Mollie connector) |
 
+## Example questions
+
+- "Welke debiteuren staan langer dan 60 dagen open, en voor welk bedrag?"
+- "Wat was de omzet per klant per maand in 2026?"
+- "Verwerk dit creditcardafschrift en stel de aflettering voor."
+
+## Dashboard skills
+
+Version 1.1 shipped nine dashboard skills (management, receivables, liquidity, month close, VAT
+return, trade, intercompany, e-commerce, price and margin). They run bundled Python scripts, which
+the Claude plugin directory does not accept from every publisher, so they are not part of this
+version. They return once that is possible.
+
 ## Requirements
 
-- An Exact Online AI Connect subscription. Trial and Analytics plans include the analysis tools
-  (`analyze_data`); the Essentials plan does not, and the skills say so where it matters.
-- The nine dashboard skills run bundled Python scripts, so they need `python3` (no extra
-  packages); `intercompany-cockpit` also uses `node` for its check. The chat answers and the two
-  write skills work without it.
+An Exact Online AI Connect subscription. Trial and Analytics plans include the analysis tools
+(`analyze_data`); the Essentials plan does not, and the commands say so where it matters.
 
 ## Support
 
