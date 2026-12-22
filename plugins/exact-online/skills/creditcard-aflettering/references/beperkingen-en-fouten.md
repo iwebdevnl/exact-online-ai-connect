@@ -5,7 +5,7 @@ zelf (OpeningBalance bepalen, verrekening vorig overzicht) staan in SKILL.md Fas
 
 ## BankEntry aanmaken
 
-### ⛔ Saldovalidatie faalt
+### Saldovalidatie faalt
 
 Exact Online valideert: `OpeningBalance + som(BankEntryLines) = ClosingBalance`.
 
@@ -14,7 +14,7 @@ Exact Online valideert: `OpeningBalance + som(BankEntryLines) = ClosingBalance`.
 betalingen en koersopslagen negatief zijn en dat de verrekening van het vorige overzicht in
 `OpeningBalanceFC` zit en niet als losse regel.
 
-### ⛔ BankEntryLines zijn niet verwijderbaar of wijzigbaar na POST
+### BankEntryLines zijn niet verwijderbaar of wijzigbaar na POST
 
 Eenmaal aangemaakt kan een BankEntryLine niet worden verwijderd of gewijzigd
 (`DELETE not supported`, `PUT not supported`). Fouten herstellen via:
@@ -27,15 +27,16 @@ Eenmaal aangemaakt kan een BankEntryLine niet worden verwijderd of gewijzigd
 
 ```json
 {
-  "service": "Financialtransaction", "entity": "BankEntries",
+  "service": "Financialtransaction", "entity": "BankEntries", "division": {division},
   "operation": "DELETE",
   "confirmed": true,
   "id": "{EntryID}"
 }
 ```
+Ook hier eerst zonder `confirmed` (preview) en pas na akkoord van de gebruiker met `confirmed: true`.
 Alleen mogelijk als Status = 20 (open). Na verwerking (Status = 50) niet meer mogelijk.
 
-### ⛔ Account verplicht bij GLAccount type 22 (crediteuren)
+### Account verplicht bij GLAccount type 22 (crediteuren)
 
 BankEntryLines op een crediteurenrekening (GLAccount.Type = 22) vereisen altijd een `Account`
 (leverancier GUID). Zonder Account boekt Exact de regel wel, maar zonder relatiekoppeling, en
@@ -45,14 +46,21 @@ mislukt het afletteren via MatchSets later.
 
 ## MatchSets
 
-### ⛔ TransactionLine ID is niet gelijk aan BankEntryLine ID
+### TransactionLine ID is niet gelijk aan BankEntryLine ID
 
 Gebruik voor MatchSets altijd het `TransactionLine ID` (via Financialtransaction/TransactionLines),
-niet het `BankEntryLine ID`. Ze hebben soms hetzelfde GUID maar dat is toeval.
+niet het `BankEntryLine ID`. Het GUID is in de praktijk vaak hetzelfde, maar reken daar niet op, en
+het bedrag is het niet: `BankEntryLines` toont `AmountDC` vanuit de bank (betaling negatief),
+`TransactionLines` vanuit de crediteurenrekening (betaling positief).
 
-### ⛔ Periodegrens: factuur in afgesloten periode
+### Periodegrens: factuur in afgesloten periode
 
 **Fout**: `Betalingstermijn: GLAccount=<crediteuren> Account=X finyear=Y finperiod=Z Niet gevonden!`
+
+Controleer eerst of de post niet al is afgeletterd: Exact geeft dezelfde "Niet gevonden!"
+(`RECONCILE_FAILED`) voor een regel die al is afgeletterd, en er is dan niets dubbel geboekt.
+Staat de factuur nog in `Read/PayablesList` en de bankregel daar met `InvoiceNumber` 0, dan is het
+de periode:
 
 Optie 1: Periode tijdelijk heropenen, MatchSets uitvoeren, weer sluiten.
 Optie 2: Handmatig afletteren via Exact Online UI.
@@ -60,11 +68,19 @@ Optie 2: Handmatig afletteren via Exact Online UI.
 Voorbeeld: een factuur uit een eerdere, al afgesloten periode kan niet zomaar worden afgeletterd
 tegen een bankregel in de huidige periode.
 
-### ⛔ MatchSets werkt alleen op type 20/22 rekeningen
+### MatchSets werkt alleen op rekeningen die af te letteren zijn
 
-Alleen Debiteuren (type 20) en Crediteuren (type 22) kunnen via MatchSets worden afgeletterd.
-Koersverschillen- en kostenrekeningen (elk ander GLAccount.Type dan 20/22) kunnen niet worden
-afgeletterd, die staan gewoon in de boekhouding zonder koppeling.
+Via MatchSets af te letteren zijn Debiteuren (type 20), Crediteuren (type 22) en balansrekeningen
+waarop afletteren aanstaat (`GLAccount.Matching = true`, bijvoorbeeld een tussenrekening).
+Koersverschillen- en kostenrekeningen kunnen niet worden afgeletterd, die staan gewoon in de
+boekhouding zonder koppeling. Alle regels in één set staan op dezelfde rekening en dezelfde
+leverancier, anders weigert de preview met `GL_MISMATCH` of `ACCOUNT_MISMATCH`.
+
+### Afboeking (write_off) maakt een extra boeking
+
+Een `write_off` laat Exact een eigen memoriaalboeking "Betalingsverschil" aanmaken, in het
+boekjaar en de periode van de eerste regel in `matches`. Het is een apart boekstuk naast de
+BankEntry; meld het dus apart in het eindoverzicht.
 
 ---
 
@@ -100,5 +116,5 @@ afgeletterd, die staan gewoon in de boekhouding zonder koppeling.
 □ MatchSets uitgevoerd per factuur
 □ N:1 matches afgehandeld
 □ Koersverschillen via write_off naar de koersverschillenrekening (zonder handmatig type)
-□ Verificatie: openstaande Payments controle
+□ Verificatie: openstaande Payments controle, en PayablesList met InvoiceNumber 0 voor de bankregels
 ```

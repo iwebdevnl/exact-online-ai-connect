@@ -1,0 +1,87 @@
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <pattern id="hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--card)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--ink-3)" stroke-width="2"/></pattern>
+</defs></svg>
+
+<header class="bar"><div class="bar-in">
+  <div><div class="ttl">Debiteurenbeheer Cockpit <span class="demo-chip" id="demo-chip" hidden>Fictieve demogegevens</span></div><div class="sub" id="sub">Openstaande posten, betaalgedrag, verwachte ontvangsten en opvolging</div></div>
+  <div class="spacer"></div>
+  <div class="acts">
+    <span class="conn" id="conn-chip" hidden>Gmail gekoppeld</span>
+    <button type="button" id="btn-legal-top">Rekenhulp</button>
+    <button type="button" id="btn-settings">Instellingen</button>
+    <span class="period" id="period"></span>
+  </div>
+</div></header>
+
+<div class="wrap">
+  <div id="tabs" class="tabs" hidden></div>
+  <div id="panels"></div>
+  <footer class="foot" id="foot"></footer>
+</div>
+
+<!-- klantdossier -->
+<dialog id="dlg-cust" aria-labelledby="dc-title">
+  <div class="dlg-hd">
+    <div style="min-width:0;flex:1">
+      <h2 id="dc-title">Relatie</h2>
+      <div class="meta" id="dc-meta"></div>
+      <div class="badges" id="dc-badges"></div>
+    </div>
+    <button type="button" class="close" data-close aria-label="Sluiten">×</button>
+  </div>
+  <div class="dlg-bd">
+    <div class="facts" id="dc-facts"></div>
+    <div class="dlg-tabs" role="tablist" id="dc-tabs">
+      <button type="button" role="tab" data-tab="over" aria-selected="true">Overzicht</button>
+      <button type="button" role="tab" data-tab="inv">Facturen <span class="cnt" id="dc-cnt-inv"></span></button>
+      <button type="button" role="tab" data-tab="beh">Betaalgedrag <span class="cnt" id="dc-cnt-beh"></span></button>
+      <button type="button" role="tab" data-tab="act">Acties</button>
+      <button type="button" role="tab" data-tab="tl">Tijdlijn en notities <span class="cnt" id="dc-cnt-tl"></span></button>
+    </div>
+    <div class="tabpane active" data-pane="over" id="dc-over"></div>
+    <div class="tabpane" data-pane="inv" id="dc-inv"></div>
+    <div class="tabpane" data-pane="beh" id="dc-beh"></div>
+    <div class="tabpane" data-pane="act" id="dc-act"></div>
+    <div class="tabpane" data-pane="tl" id="dc-tl"></div>
+  </div>
+</dialog>
+
+<!-- instellingen -->
+<dialog id="dlg-settings" class="narrow" aria-labelledby="ds-title">
+  <div class="dlg-hd">
+    <div style="min-width:0;flex:1"><h2 id="ds-title">Instellingen</h2><div class="meta">Afzendergegevens voor herinneringen en brieven. Worden alleen in deze browser bewaard.</div></div>
+    <button type="button" class="close" data-close aria-label="Sluiten">×</button>
+  </div>
+  <form class="dlg-bd" id="settings-form" method="dialog">
+    <div class="fields">
+      <div class="field"><label for="s-company">Bedrijfsnaam afzender</label><input id="s-company"></div>
+      <div class="field"><label for="s-name">Naam ondertekenaar</label><input id="s-name"></div>
+      <div class="field"><label for="s-email">E-mail afzender</label><input id="s-email" type="email"></div>
+      <div class="field"><label for="s-phone">Telefoonnummer</label><input id="s-phone"></div>
+      <div class="field"><label for="s-iban">IBAN</label><input id="s-iban"></div>
+      <div class="field"><label for="s-days">Betaaltermijn in herinnering (dagen)</label><input id="s-days" inputmode="numeric"></div>
+      <div class="field"><label for="s-tone">Standaardtoon</label><select id="s-tone"><option value="auto">Automatisch op betaalprofiel</option><option value="vriendelijk">Vriendelijk</option><option value="neutraal">Neutraal</option><option value="streng">Streng</option></select></div>
+      <div class="field"><label for="s-vat">Btw over incassokosten</label><select id="s-vat"><option value="0">Nee (btw verrekenbaar)</option><option value="1">Ja (btw niet verrekenbaar)</option></select></div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" type="submit" value="save">Opslaan</button>
+      <button class="btn" type="button" data-close>Annuleren</button>
+      <button class="btn link" type="button" id="s-reset">Lokale notities en acties wissen</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- generieke actie -->
+<dialog id="dlg-action" class="narrow" aria-labelledby="da-title">
+  <div class="dlg-hd">
+    <div style="min-width:0;flex:1"><h2 id="da-title">Actie</h2><div class="meta" id="da-meta"></div></div>
+    <button type="button" class="close" data-close aria-label="Sluiten">×</button>
+  </div>
+  <div class="dlg-bd" id="da-body"></div>
+</dialog>
+
+<div class="tip" id="tip" role="tooltip"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script id="data" type="application/json">/*DATA*/</script>

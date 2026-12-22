@@ -5,7 +5,9 @@ description: >
   in Exact Online wil verwerken: transacties uit de PDF halen, openstaande inkoopfacturen matchen,
   als BankEntry importeren en afletteren via MatchSets. Regels zonder factuur gaan nooit
   automatisch naar een kostenrekening. Triggers: 'creditcard afletteren', 'creditcard verwerken',
-  'creditcard afschrift importeren', 'PSP afletteren', 'Mollie verwerken', 'Stripe verwerken'.
+  'creditcard afschrift importeren', 'PSP afletteren', 'Stripe verwerken'.
+  Begint altijd bij een afschrift (PDF) dat nog niet in Exact staat. Mollie-uitbetalingen met
+  klantbetalingen horen bij mollie-afletteren.
 ---
 
 # Creditcard-aflettering, van PDF tot afgeletterd
@@ -21,7 +23,7 @@ Fase 3 → BankEntry import       Transacties aanmaken in Exact Online dagboek
 Fase 4 → Afletteren             MatchSets per factuur
 ```
 
-> ⚠️ **Regel**: Regels zonder factuur worden **nooit automatisch op een kostenrekening
+> **Regel**: Regels zonder factuur worden **nooit automatisch op een kostenrekening
 > geboekt**. Ze worden altijd eerst in een overzicht gepresenteerd. De gebruiker beslist
 > per regel: factuur uploaden/aanmaken, alvast op crediteuren boeken, of expliciet
 > toestemming geven voor directe kostenboeking, inclusief de gewenste rekening.
@@ -30,15 +32,34 @@ Fase 4 → Afletteren             MatchSets per factuur
 
 | Tool | Waarvoor |
 |------|----------|
-| `read_operation` | Alle GET-queries: dagboek, GLAccounts, leveranciers, openstaande facturen, TransactionLines. Levert maximaal 60 records per aanroep. |
-| `write_operation` | Alle schrijfacties: BankEntry POST, BankEntryLine POST, BankEntry DELETE, MatchSets POST. Vereist `confirmed: true`. |
+| `read_operation` | Alle GET-queries: dagboek, GLAccounts, leveranciers, openstaande facturen, TransactionLines. Levert maximaal 60 records per pagina (op Bulk-endpoints 1000). |
+| `write_operation` | Alle schrijfacties: BankEntry POST, BankEntryLine POST, BankEntry DELETE, MatchSets POST. `division` is verplicht. |
+
+Stuur bij elke aanroep het administratienummer mee in `division` (een getal), ook als je het
+eerder al gebruikte: de server kan niet zien uit welk gesprek een aanroep komt.
+
+**Schrijven gaat altijd in twee stappen.** Toon eerst het overzicht van wat je gaat boeken en
+wacht op akkoord van de gebruiker. Roep `write_operation` dan aan zonder `confirmed`: je krijgt
+een preview met eventuele ontbrekende velden en de administratie. Pas na die preview roep je
+dezelfde aanroep opnieuw aan met `confirmed: true`. Controleer in elk antwoord het veld
+`administration` voordat je een boeking als geslaagd meldt, en controleer het resultaat daarna
+met een `read_operation`. De voorbeelden hieronder tonen de bevestigde aanroep.
+
+Zo ziet de preview eruit: `confirmation_required: true`, `action`, de ingestuurde `data`,
+`administration` (nummer en naam) en `required_fields`. Ontbreekt er een verplicht veld, dan
+staat dat in `missing_fields` en in een `warning` ("ONTBREKENDE VELDEN"); vul het aan voordat je
+bevestigt. De preview rekent niets na: saldo, periode en rekeningen controleert Exact pas bij de
+uitvoering. MatchSets heeft een eigen preview, zie Fase 4c.
 
 Op Bulk-endpoints pagineer je met de `page_token` uit `next_page.page_token` van de vorige
-respons. `skip` wordt daar niet geaccepteerd.
+respons. `skip` wordt daar niet geaccepteerd, en een `select` is verplicht.
 
 ---
 
 ## Fase 0: Intake, configuratie ophalen
+
+Roep eerst `get_started` aan. Heeft de gebruiker meer dan één administratie, laat hem dan
+kiezen (`get_divisions` of `list_administrations`) en onthoud het nummer als `{division}`.
 
 Deze skill werkt in elke administratie. Bepaal daarom de dagboeken en rekeningen live uit de
 administratie op basis van hun **type**, en gebruik geen vaste "standaard"-nummers. Die
@@ -51,7 +72,7 @@ hebben `Type` 12; een creditcard- of PSP-dagboek staat soms als een apart bankty
 
 ```json
 {
-  "service": "Financial", "entity": "Journals",
+  "service": "Financial", "entity": "Journals", "division": {division},
   "filters": {"Code": "{dagboekcode}"},
   "select": "Code,Description,Type,GLAccount,GLAccountCode"
 }
@@ -69,7 +90,7 @@ de gebruiker:
 
 ```json
 {
-  "service": "Financial", "entity": "GLAccounts",
+  "service": "Financial", "entity": "GLAccounts", "division": {division},
   "filters": { "Type": [22] },
   "select": "ID,Code,Description,Type"
 }
@@ -116,7 +137,7 @@ Presenteer een gestructureerde tabel ter bevestiging vóór je verder gaat:
 Datum      | Leverancier         | EUR     | Type         | Factuur / Actie
 -----------|---------------------|---------|--------------|---------------------
 2026-02-03 | Supplier A          | 1010,05 | factuur      | INV-2026-010
-2026-02-05 | Supplier B          |   17,05 | ⚠️ ontbreekt  | factuur aanmaken?
+2026-02-05 | Supplier B          |   17,05 | ontbreekt    | factuur aanmaken?
 2026-02-07 | Koersopslag Bank    |    0,38 | koersopslag  | → rek_koersverschillen
 ...
 ```
@@ -135,7 +156,7 @@ Voer de volgende lookups parallel uit:
 
 ```json
 {
-  "service": "Financial", "entity": "GLAccounts",
+  "service": "Financial", "entity": "GLAccounts", "division": {division},
   "filters": {"Code": ["{rek_crediteuren}", "{rek_koersverschillen}"]},
   "select": "ID,Code,Description"
 }
@@ -149,7 +170,7 @@ Kostenrekeningen worden pas opgezocht nádat de gebruiker ze expliciet heeft aan
 
 ```json
 {
-  "service": "CRM", "entity": "Accounts",
+  "service": "CRM", "entity": "Accounts", "division": {division},
   "filters": {"Name": ["{leverancier1}", "{leverancier2}", "..."]},
   "select": "ID,Name"
 }
@@ -162,20 +183,20 @@ Maak een lookup-tabel: `leveranciersnaam → Account GUID`.
 
 ```json
 {
-  "service": "Bulk", "entity": "Cashflow/Payments",
-  "filters": {"Status": [20, 30]},
+  "service": "Bulk", "entity": "Cashflow/Payments", "division": {division},
+  "filters": {"Status": [20, 30, 40]},
   "select": "ID,AccountName,AmountDC,InvoiceNumber,EntryNumber,Description,InvoiceDate"
 }
 ```
 
-**Haal de lijst volledig op vóórdat je gaat matchen.** `read_operation` levert maximaal 60 records
-per aanroep. Krijg je er precies 60 terug, dan is de lijst vrijwel zeker afgekapt: herhaal de
+**Haal de lijst volledig op vóórdat je gaat matchen.** Staat er in de respons een
+`next_page.page_token` of een `truncation_warning`, dan is de lijst niet compleet: herhaal de
 aanroep met de `page_token` uit `next_page.page_token` van de vorige respons en ga door tot er geen
-vervolgpagina meer is. Bulk-endpoints accepteren geen `skip`. Bij een grote crediteurenadministratie
+vervolgpagina meer is. Bulk-endpoints accepteren geen `skip` en leveren tot 1000 records per pagina. Bij een grote crediteurenadministratie
 kun je in plaats daarvan gericht per leverancier ophalen, met de namen uit Fase 1 als
 `AccountName`-filter.
 
-Sla je dit over, dan blijven de facturen voorbij record 60 onzichtbaar. Hun afschriftregels worden
+Sla je dit over, dan blijven de facturen op de volgende pagina's onzichtbaar. Hun afschriftregels worden
 dan onterecht als `ontbrekend` bestempeld en belanden in de handmatige stop van Fase 2.5, terwijl
 de factuur gewoon in Exact Online staat. Meld altijd hoeveel facturen je in totaal hebt opgehaald,
 zodat de gebruiker kan zien dat de scan compleet was.
@@ -204,16 +225,20 @@ Noteer per match: `factuur_EntryNumber`, `factuur_ID` en het eventuele bedragver
 
 ```json
 {
-  "service": "Financialtransaction", "entity": "BankEntries",
+  "service": "Financialtransaction", "entity": "BankEntries", "division": {division},
   "filters": {"JournalCode": "{dagboekcode}"},
-  "select": "EntryID,EntryNumber,ClosingBalanceFC,FinancialYear,FinancialPeriod"
+  "select": "EntryID,EntryNumber,OpeningBalanceFC,ClosingBalanceFC,FinancialYear,FinancialPeriod",
+  "orderby": "FinancialYear desc,FinancialPeriod desc,EntryNumber desc",
+  "top": 1
 }
 ```
-`OpeningBalanceFC` = `ClosingBalanceFC` van de chronologisch laatste boeking. Sorteer daarvoor
-op FinancialYear + FinancialPeriod (en pas daarbinnen op EntryNumber). `EntryNumber desc` alleen
-geeft niet gegarandeerd de laatste boeking, want de nummering hoeft niet gelijk te lopen met de
-datumvolgorde bij terugwerkende boekingen. Bij twijfel: laat de gebruiker het slotsaldo van het
-vorige afschrift bevestigen. Bij de eerste boeking in het dagboek: gebruik 0.
+`OpeningBalanceFC` = `ClosingBalanceFC` van de chronologisch laatste boeking. De sortering op
+FinancialYear, FinancialPeriod en pas daarbinnen EntryNumber levert die als eerste rij.
+`EntryNumber desc` alleen geeft niet gegarandeerd de laatste boeking, want de nummering hoeft niet
+gelijk te lopen met de datumvolgorde bij terugwerkende boekingen. Rond het saldo af op twee
+decimalen: Exact kan een waarde als `253.53000000000003` teruggeven. Bij twijfel: laat de
+gebruiker het slotsaldo van het vorige afschrift bevestigen. Geeft de aanroep geen rijen, dan is
+dit de eerste boeking in het dagboek: gebruik 0.
 
 **Verrekening vorig overzicht.** Een positief "verrekening"-bedrag bovenaan het afschrift is het
 openstaande slotsaldo van het vorige overzicht. Dat hoort in `OpeningBalanceFC` te zitten en
@@ -284,6 +309,7 @@ Verrekening vorig overzicht: **niet** als BankEntryLine, verwerkt via OpeningBal
 {
   "service": "Financialtransaction",
   "entity": "BankEntries",
+  "division": {division},
   "operation": "POST",
   "confirmed": true,
   "data": {
@@ -325,7 +351,8 @@ Verrekening vorig overzicht: **niet** als BankEntryLine, verwerkt via OpeningBal
 > BankEntryLines op `guid_koersverschillen` geboekt en horen altijd in de BankEntry.
 > Ze worden **niet** in Fase 2.5 gepresenteerd als ontbrekende factuur.
 
-Na aanmaken: noteer `EntryID` en `EntryNumber` uit de response.
+Na aanmaken: noteer `EntryID` en `EntryNumber` uit de response (onder `data.d`). De boeking staat
+dan op status 20 (open) in het opgegeven boekjaar en de opgegeven periode.
 
 **Losse BankEntryLine toevoegen achteraf** (bijvoorbeeld een vergeten koersopslag):
 
@@ -333,7 +360,7 @@ Na aanmaken: noteer `EntryID` en `EntryNumber` uit de response.
 
 ```json
 {
-  "service": "Financialtransaction", "entity": "BankEntryLines",
+  "service": "Financialtransaction", "entity": "BankEntryLines", "division": {division},
   "operation": "POST",
   "confirmed": true,
   "data": {
@@ -357,11 +384,17 @@ los ingevoerd nummer, zo hangt de afletter niet af van een handmatig correct get
 
 ```json
 {
-  "service": "Financialtransaction", "entity": "TransactionLines",
+  "service": "Financialtransaction", "entity": "TransactionLines", "division": {division},
   "filters": {"EntryNumber": "{EntryNumber}", "GLAccount": "{guid_crediteuren}"},
   "select": "ID,AmountDC,AccountName,Description"
 }
 ```
+
+Zonder het filter op de grootboekrekening krijg je ook de tegenregels op de bankrekening van het
+dagboek terug, twee regels per afschriftregel. Koppel elke regel aan de afschriftregel op
+leverancier, bedrag en omschrijving. Het teken draait om: een betaling die je als
+`AmountFC: -100.00` hebt ingestuurd, staat op de crediteurenregel als `AmountDC: 100.00` (debet).
+De openstaande factuur staat er als `-100.00` tegenover.
 
 ### 4b. TransactionLine IDs facturen ophalen
 
@@ -369,7 +402,7 @@ los ingevoerd nummer, zo hangt de afletter niet af van een handmatig correct get
 
 ```json
 {
-  "service": "Financialtransaction", "entity": "TransactionLines",
+  "service": "Financialtransaction", "entity": "TransactionLines", "division": {division},
   "filters": {"EntryNumber": ["{entryNr1}", "{entryNr2}", "..."], "GLAccount": "{guid_crediteuren}"},
   "select": "ID,AmountDC,AccountName,EntryNumber"
 }
@@ -381,7 +414,7 @@ los ingevoerd nummer, zo hangt de afletter niet af van een handmatig correct get
 
 ```json
 {
-  "service": "Financial", "entity": "MatchSets",
+  "service": "Financial", "entity": "MatchSets", "division": {division},
   "operation": "POST", "confirmed": true,
   "data": {
     "matches": [
@@ -391,6 +424,16 @@ los ingevoerd nummer, zo hangt de afletter niet af van een handmatig correct get
   }
 }
 ```
+
+De preview van MatchSets (zonder `confirmed`) wijkt af van de gewone preview: hij bevat
+`preview.lines` (dagboek, boekstuk, boekjaar, periode en bedrag per regel), `preview.gl_account`
+en `preview.account` (codes van rekening en leverancier), `preview.total_difference` en
+`preview.write_off_needed`, maar geen `administration`. Controleer daar de boekstuknummers en de
+leverancier. Het geslaagde antwoord meldt `success: true`, "2 regels afgeletterd" en het
+administratienummer in `division`.
+
+Komen de bedragen niet op nul uit en geef je geen `write_off` mee, dan weigert al de preview met
+`AMOUNT_MISMATCH` en het verschil in `details.total_difference`. Er is dan niets geboekt.
 
 Bij **koersverschil** (bankbedrag wijkt af van factuurbedrag) boek je het restant weg via
 `write_off` naar de door de gebruiker opgegeven koersverschillenrekening. Voeg dit veld toe binnen
@@ -405,11 +448,13 @@ Bij **koersverschil** (bankbedrag wijkt af van factuurbedrag) boek je het restan
 }
 ```
 
-> **Laat `type` weg.** Het veld is optioneel; zonder `type` leidt Exact Online de debet- of
-> creditzijde zelf af uit het verschil, zodat je de richting niet hoeft te raden. Zet je het toch
-> handmatig en kies je de verkeerde waarde, dan komt het koersverschil met het omgekeerde teken op
-> de rekening. Controleer na de eerste match dat het bedrag op de koersverschillenrekening het
-> teken heeft dat je op grond van het verschil uit Fase 2c verwacht.
+> **Laat `type` weg.** Het veld is optioneel. De debet- of creditzijde volgt vanzelf uit het
+> verschil: betaal je minder dan het factuurbedrag, dan komt het verschil credit op de opgegeven
+> rekening, betaal je meer, dan debet. Exact boekt de afboeking als een eigen memoriaalboeking met
+> de omschrijving "Betalingsverschil" (leverancier tegen de opgegeven rekening), in het boekjaar
+> en de periode van de **eerste** regel in `matches`. Zet daarom de bankregel voorop. Controleer na
+> de eerste match dat het bedrag op de koersverschillenrekening het teken heeft dat je op grond
+> van het verschil uit Fase 2c verwacht, en noem het boekstuk van de afboeking in het eindoverzicht.
 
 ### 4d. N:1 matching (meerdere bankregels naar 1 factuur)
 
@@ -436,21 +481,38 @@ blijft voor het restant open staan totdat de bijbehorende factuur beschikbaar is
 
 ```json
 {
-  "service": "Bulk", "entity": "Cashflow/Payments",
-  "filters": {"Status": [20, 30]},
+  "service": "Bulk", "entity": "Cashflow/Payments", "division": {division},
+  "filters": {"Status": [20, 30, 40]},
   "select": "AccountName,AmountDC,InvoiceNumber"
 }
 ```
 
 Pagineer ook hier met `page_token` tot de lijst compleet is, anders lijkt een factuur afgeletterd
-terwijl hij alleen buiten de eerste 60 records viel.
+terwijl hij alleen op een volgende pagina stond.
+
+Controleer daarnaast de bankregels zelf. `Cashflow/Payments` bevat alleen facturen; een
+afschriftregel die op crediteuren is geboekt maar nog aan geen factuur hangt, staat in
+`Read/PayablesList` met `InvoiceNumber` 0 en een negatief bedrag:
+
+**Tool: `read_operation`**
+
+```json
+{
+  "service": "Read", "entity": "PayablesList", "division": {division},
+  "filters": {"InvoiceNumber": 0},
+  "select": "HID,AccountName,Amount,Description,EntryNumber,JournalCode"
+}
+```
+
+Na een volledige verwerking staan hier van dit afschrift (`EntryNumber` van de BankEntry) alleen
+nog de regels uit de categorie "op crediteuren geboekt, wacht op factuur".
 
 Presenteer een eindoverzicht:
-- ✅ Afgeletterd
-- ⚠️ Koersverschil geboekt op koersverschillenrekening
-- 📋 Geboekt op kostenrekening (geen factuur)
-- 🔗 Op crediteuren geboekt, wacht op factuur
-- ❌ Niet verwerkt (periodegrens of ontbrekende factuur)
+- Afgeletterd
+- Koersverschil geboekt op koersverschillenrekening
+- Geboekt op kostenrekening (geen factuur)
+- Op crediteuren geboekt, wacht op factuur
+- Niet verwerkt (periodegrens of ontbrekende factuur)
 
 ---
 
@@ -464,11 +526,13 @@ Presenteer een eindoverzicht:
 | Openstaande facturen | `read_operation` | Bulk | Cashflow/Payments | GET |
 | Vorig banksaldo | `read_operation` | Financialtransaction | BankEntries | GET |
 | TL IDs ophalen | `read_operation` | Financialtransaction | TransactionLines | GET |
+| Ongekoppelde betalingen | `read_operation` | Read | PayablesList | GET |
 | BankEntry aanmaken | `write_operation` | Financialtransaction | BankEntries | POST |
 | Losse BankEntryLine toevoegen | `write_operation` | Financialtransaction | BankEntryLines | POST |
 | BankEntry verwijderen | `write_operation` | Financialtransaction | BankEntries | DELETE |
 | Afletteren | `write_operation` | Financial | MatchSets | POST |
 
-Elke `write_operation` vereist `confirmed: true`. Zonder dat veld krijg je alleen een preview.
+Elke `write_operation` vereist `division`. Zonder `confirmed: true` krijg je alleen een preview;
+die preview komt altijd eerst, na akkoord van de gebruiker op het overzicht.
 
 Zie `references/beperkingen-en-fouten.md` voor foutmeldingen en workarounds.

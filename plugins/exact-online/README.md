@@ -20,7 +20,7 @@ The last command signs you in. Full documentation and the client compatibility m
 |---|---|
 | MCP server | One hosted HTTP server (`.mcp.json`), OAuth in the browser |
 | Commands | 4 slash commands, prefixed `exact-` |
-| Skills | 10 skills that load automatically when the question matches |
+| Skills | 13 skills that load automatically when the question matches |
 
 The plugin ships `defaultEnabled: false`, so it stays off until you enable it. That is deliberate:
 the MCP server is a paid subscription and the tools reach your live administration.
@@ -44,23 +44,25 @@ All skill content is in Dutch, matching the accounting vocabulary of Exact Onlin
 
 | Skill | Loads for |
 |---|---|
-| `btw-aangifte-assistent` | Checking or preparing a VAT return, ICP |
-| `cashflow-analyse` | Cash flow statement, working capital KPIs, Excel deliverable |
-| `creditcard-aflettering` | Processing a credit card or PSP statement end to end |
-| `debiteurenbeheer` | Chasing receivables, escalation, reminder drafts |
-| `exact-afletter-logica` | Finding and matching unreconciled entries |
-| `grootboek-anomalie-detectie` | Bookkeeping quality checks, suspense accounts, duplicates |
-| `management-informatie` | Commercial steering information, dashboards, KPIs |
-| `periodeafsluiting` | Preparing a month or quarter close |
-| `reporting` | Which tool or endpoint to use for a given question |
-| `resultatenrekening-analyse` | A formal profit and loss statement (BW2 Titel 9) |
+| `management-cockpit` | Steering information: P&L, margin, customers, balance sheet, budget; in chat or as a dashboard |
+| `debiteuren-cockpit` | Chasing receivables: work list, payment behaviour, DSO, reminder drafts; in chat or as a dashboard |
+| `liquiditeitsprognose` | Interactive cash flow and liquidity dashboard with scenarios |
+| `maandafsluiting` | Month or quarter close checklist, optional close dashboard |
+| `btw-aangifte` | Checking or preparing a VAT return, ICP; in chat or as a dashboard |
+| `handelscockpit` | Wholesale and trade: sales, margin, orders, stock, purchasing |
+| `intercompany-cockpit` | Reconciling intercompany balances and invoices across administrations |
+| `ecommerce-cockpit` | Webshop sales by channel, returns and customers |
+| `prijs-marge-cockpit` | Prices, discounts and margin per item and customer |
+| `creditcard-aflettering` | Processing a credit card or PSP statement end to end (writes after confirmation) |
+| `mollie-afletteren` | Booking and matching Mollie settlements (writes after confirmation; needs the Mollie connector) |
 
 ## Requirements
 
 - An Exact Online AI Connect subscription. Trial and Analytics plans include the analysis tools
   (`analyze_data`); the Essentials plan does not, and the skills say so where it matters.
-- `cashflow-analyse` generates an Excel workbook with a bundled Python script. That step needs
-  `python3` with `openpyxl` installed (`pip install openpyxl`). Every other skill works without it.
+- The nine dashboard skills run bundled Python scripts, so they need `python3` (no extra
+  packages); `intercompany-cockpit` also uses `node` for its check. The chat answers and the two
+  write skills work without it.
 
 ## Support
 
