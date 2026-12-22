@@ -1,7 +1,6 @@
 ---
 description: Omzet per klant per maand uit Exact Online
 argument-hint: "[jaar]"
-allowed-tools: ["mcp__plugin_exact-online-ai-connect_exact-online__get_started", "mcp__plugin_exact-online-ai-connect_exact-online__analyze_data", "mcp__plugin_exact-online-ai-connect_exact-online__read_operation"]
 ---
 Roep eerst `get_started` aan. Zijn er meerdere administraties, laat de gebruiker er dan één kiezen, en stuur daarna bij elke aanroep het administratienummer expliciet mee in `division`.
 Gebruik `analyze_data` op `Financial/TransactionLines` met een JOIN naar

@@ -1,6 +1,5 @@
 ---
 description: Ouderdomsanalyse openstaande debiteuren uit Exact Online
-allowed-tools: ["mcp__plugin_exact-online-ai-connect_exact-online__get_started", "mcp__plugin_exact-online-ai-connect_exact-online__read_operation"]
 ---
 Roep eerst `get_started` aan. Zijn er meerdere administraties, laat de gebruiker er dan één kiezen, en stuur daarna bij elke aanroep het administratienummer expliciet mee in `division`.
 Haal de ouderdomsanalyse op via `read_operation` met service `Read`, entity

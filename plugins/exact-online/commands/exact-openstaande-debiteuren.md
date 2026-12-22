@@ -1,7 +1,6 @@
 ---
 description: Toon de openstaande debiteuren uit Exact Online
 argument-hint: "[administratie]"
-allowed-tools: ["mcp__plugin_exact-online-ai-connect_exact-online__get_started", "mcp__plugin_exact-online-ai-connect_exact-online__read_operation"]
 ---
 Roep eerst `get_started` aan. Zijn er meerdere administraties, laat de gebruiker er dan één kiezen, en stuur daarna bij elke aanroep het administratienummer expliciet mee in `division`.
 Haal de openstaande debiteuren op via `read_operation` met service `Bulk`, entity
