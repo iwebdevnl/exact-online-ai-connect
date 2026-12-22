@@ -618,7 +618,7 @@ def analyse_admin(adm):
         sig('err', f"{len(unmatched)} ontvangsten zonder gekoppelde factuur ({eur(unm_total)})",
             f"Er is geld binnen dat nog niet aan een factuur is afgeletterd" + (f", waarvan {len(unm_old)} ontvangst{'en' if len(unm_old) != 1 else ''} ouder dan 30 dagen" if unm_old else '') +
             ". De vervallen-cijfers hieronder zijn daardoor mogelijk te hoog en klanten krijgen ten onrechte een herinnering.",
-            'Letter deze ontvangsten eerst af (skill afletteren) voordat je herinneringen verstuurt.', {'type': 'card', 'id': 'unmatched'})
+            'Letter deze ontvangsten eerst af in Exact voordat je herinneringen verstuurt.', {'type': 'card', 'id': 'unmatched'})
     elif not unmatched_checked:
         sig('warn', 'Ontvangsten zonder factuur zijn niet gecontroleerd', 'De lijst ReceivablesList is niet opgehaald. Klanten die al betaald hebben kunnen hier als openstaand staan.',
             'Haal de lijst op voordat je herinneringen verstuurt.', None)

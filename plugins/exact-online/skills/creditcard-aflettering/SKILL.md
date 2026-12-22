@@ -5,10 +5,9 @@ description: >
   in Exact Online wil verwerken: transacties uit de PDF halen, openstaande inkoopfacturen matchen,
   als BankEntry importeren en afletteren via MatchSets. Regels zonder factuur gaan nooit
   automatisch naar een kostenrekening. Triggers: 'creditcard afletteren', 'creditcard verwerken',
-  'creditcard afschrift importeren', 'PSP afletteren', 'Mollie verwerken', 'Stripe verwerken'.
-  Begint altijd bij een afschrift (PDF) dat nog niet in Exact staat. Voor het afletteren van
-  posten die al in Exact geboekt zijn (bankregels, ontvangsten, creditnota's) is de skill
-  afletteren bedoeld.
+  'creditcard afschrift importeren', 'PSP afletteren', 'Stripe verwerken'.
+  Begint altijd bij een afschrift (PDF) dat nog niet in Exact staat. Mollie-uitbetalingen met
+  klantbetalingen horen bij mollie-afletteren.
 ---
 
 # Creditcard-aflettering, van PDF tot afgeletterd

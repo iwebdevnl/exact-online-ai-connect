@@ -1,0 +1,1325 @@
+<title>__TITLE__</title>
+<meta name="description" content="__DESCRIPTION__">
+<style>
+  /* Stijl. Merkkleuren: slate #40687b, oranje #fbae3e.
+     Zeven gevalideerde seriekleuren (getoetst in beide modi):
+     licht CVD dE 9.2 / normaal 20.4 · donker CVD dE 9.4 / normaal 18.7.
+     Drie lichte slots zitten onder 3:1 contrast; daarom heeft elk diagram
+     zichtbare labels en een tabelweergave. Wijzig nooit één hex los. */
+  :root{
+    color-scheme: light;
+    --brand:#40687b; --brand-ink:#40687b; --accent:#fbae3e;
+    --surface-1:#ffffff; --surface-2:#f7f9fa; --page:#f3f5f6;
+    --text-primary:#14181c; --text-secondary:#4f5c66; --text-muted:#7c8892;
+    --grid:#e3e8eb; --axis:#c3ccd2; --border:rgba(20,24,28,0.11);
+    --hover:rgba(64,104,123,0.06); --focus:#006e93;
+    --s1:#006e93; --s2:#cf8700; --s3:#1baf7a; --s4:#eb6834;
+    --s5:#4a3aa7; --s6:#e87ba4; --s7:#008300;
+    --other:#7c8892; --mark:#006e93; --mark-soft:rgba(0,110,147,0.14);
+    --good:#006300; --warn:#8a5600; --bad:#c0392b;
+    --good-bg:rgba(0,99,0,0.08); --warn-bg:rgba(207,135,0,0.12); --bad-bg:rgba(192,57,43,0.09);
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      color-scheme: dark;
+      --brand:#40687b; --brand-ink:#8fb4c4; --accent:#fbae3e;
+      --surface-1:#1a1e21; --surface-2:#20262a; --page:#101315;
+      --text-primary:#ffffff; --text-secondary:#c2ccd2; --text-muted:#8b969d;
+      --grid:#2b3134; --axis:#3b4347; --border:rgba(255,255,255,0.12);
+      --hover:rgba(255,255,255,0.07); --focus:#8fb4c4;
+      --s1:#008cb9; --s2:#9f6700; --s3:#199e70; --s4:#d95926;
+      --s5:#9085e9; --s6:#d55181; --s7:#008300;
+      --other:#8b969d; --mark:#008cb9; --mark-soft:rgba(0,140,185,0.22);
+      --good:#3fbf3f; --warn:#f0b24a; --bad:#ef7a6e;
+      --good-bg:rgba(63,191,63,0.14); --warn-bg:rgba(240,178,74,0.16); --bad-bg:rgba(239,122,110,0.16);
+    }
+  }
+  :root[data-theme="dark"]{
+    color-scheme: dark;
+    --brand:#40687b; --brand-ink:#8fb4c4; --accent:#fbae3e;
+    --surface-1:#1a1e21; --surface-2:#20262a; --page:#101315;
+    --text-primary:#ffffff; --text-secondary:#c2ccd2; --text-muted:#8b969d;
+    --grid:#2b3134; --axis:#3b4347; --border:rgba(255,255,255,0.12);
+    --hover:rgba(255,255,255,0.07); --focus:#8fb4c4;
+    --s1:#008cb9; --s2:#9f6700; --s3:#199e70; --s4:#d95926;
+    --s5:#9085e9; --s6:#d55181; --s7:#008300;
+    --other:#8b969d; --mark:#008cb9; --mark-soft:rgba(0,140,185,0.22);
+    --good:#3fbf3f; --warn:#f0b24a; --bad:#ef7a6e;
+    --good-bg:rgba(63,191,63,0.14); --warn-bg:rgba(240,178,74,0.16); --bad-bg:rgba(239,122,110,0.16);
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--page);color:var(--text-primary);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.5;
+    -webkit-font-smoothing:antialiased}
+  button,select,input{font:inherit}
+  :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+  a{color:var(--brand-ink)}
+  .wrap{max-width:1320px;margin:0 auto;padding-inline:20px;padding-block:0 64px}
+
+  /* merkbalk */
+  .brandbar{background:var(--brand);border-bottom:3px solid var(--accent)}
+  .brandbar .inner{max-width:1320px;margin:0 auto;padding:16px 20px;display:flex;flex-wrap:wrap;gap:14px 18px;align-items:center;justify-content:space-between}
+  .brandbar img{height:26px;width:auto;display:block}
+  .brandbar h1{font-size:20px;font-weight:600;margin:0;color:#fff;letter-spacing:-0.01em}
+  .brandbar .sub{color:rgba(255,255,255,0.82);font-size:12.5px;margin:2px 0 0}
+  .brandbar .left{display:flex;align-items:center;gap:18px;min-width:0}
+  .brandbar .rule{width:1px;align-self:stretch;background:rgba(255,255,255,0.28)}
+  .themebtn{background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.34);border-radius:8px;
+    padding:7px 13px;color:#fff;cursor:pointer;font-size:13px}
+  .themebtn:hover{background:rgba(255,255,255,0.20)}
+
+  /* filterrij: één rij boven alles wat hij bestuurt */
+  .filters{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;
+    background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:20px 0 14px}
+  .filters .f{display:flex;align-items:center;gap:7px}
+  .filters label{font-size:12px;color:var(--text-secondary);white-space:nowrap}
+  select,input[type=search]{font-size:13px;padding:6px 10px;border-radius:8px;
+    border:1px solid var(--border);background:var(--page);color:var(--text-primary);max-width:100%}
+  input[type=search]{min-width:240px}
+  .spacer{flex:1}
+  .backbtn{background:var(--page);border:1px solid var(--border);border-radius:8px;padding:6px 12px;color:var(--text-secondary);cursor:pointer;font-size:13px}
+  .backbtn:hover{background:var(--hover)}
+
+  /* signalen */
+  .signals{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+  .chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);background:var(--surface-1);
+    border-radius:999px;padding:5px 12px 5px 8px;font-size:12.5px;color:var(--text-primary);cursor:pointer}
+  .chip:hover{background:var(--hover)}
+  .chip .dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .chip.bad .dot{background:var(--bad)} .chip.warn .dot{background:var(--warn)} .chip.good .dot{background:var(--good)}
+  .chip b{font-weight:600}
+  .chip .arrow{color:var(--text-muted)}
+
+  /* tabs */
+  .tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:18px;overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px 9px;font-size:14px;color:var(--text-secondary);cursor:pointer;white-space:nowrap;margin-bottom:-1px}
+  .tabs button:hover{color:var(--text-primary);background:var(--hover);border-radius:8px 8px 0 0}
+  .tabs button[aria-selected="true"]{color:var(--brand-ink);border-bottom-color:var(--brand);font-weight:600}
+  .tabs button .cnt{display:inline-block;margin-left:6px;font-size:11.5px;color:var(--text-muted);font-weight:500}
+
+  /* KPI-tegels */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px}
+  .tile{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:14px 16px;position:relative;min-width:0}
+  .tile .lab{font-size:12px;color:var(--text-secondary);margin-bottom:6px}
+  .tile .val{font-size:24px;font-weight:600;letter-spacing:-0.01em;line-height:1.15;overflow-wrap:anywhere}
+  .tile .val.mid{font-size:22px} .tile .val.long{font-size:20px} .tile.hero .val.mid{font-size:25px} .tile.hero .val.long{font-size:22px}
+  .tile .sub{font-size:12px;color:var(--text-muted);margin-top:5px;line-height:1.45}
+  .tile.hero .val{font-size:28px}
+  .tile.bad::before,.tile.warn::before,.tile.good::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0}
+  .tile.bad::before{background:var(--bad)} .tile.warn::before{background:var(--warn)} .tile.good::before{background:var(--good)}
+  .tile .state{font-size:11.5px;font-weight:600;margin-top:6px}
+  .tile.bad .state{color:var(--bad)} .tile.warn .state{color:var(--warn)} .tile.good .state{color:var(--good)}
+
+  /* kaarten */
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px;align-items:start}
+  .card{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:16px 18px 18px;min-width:0}
+  .card.wide{grid-column:1/-1}
+  .card h2{font-size:15px;font-weight:600;margin:0 0 2px;color:var(--brand-ink);text-wrap:balance}
+  .card .cap{font-size:12px;color:var(--text-secondary);margin:0 0 12px;line-height:1.5}
+  .cardhead{display:flex;gap:10px 14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:4px}
+  .cardhead .ctl{display:flex;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0}
+  .seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--border);border-radius:8px;overflow:hidden;max-width:100%;gap:1px;background:var(--border)}
+  .seg button{font-size:12px;padding:5px 10px;background:var(--page);color:var(--text-secondary);border:0;cursor:pointer;white-space:nowrap;flex:1 0 auto}
+  .seg button[aria-pressed="true"]{background:var(--brand);color:#fff}
+
+  .legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 0;padding:0;list-style:none;font-size:12.5px;color:var(--text-secondary)}
+  .legend li{display:flex;align-items:center;gap:7px}
+  .legend .sw{width:11px;height:11px;border-radius:3px;flex:none}
+  .legend .lk{width:14px;height:2px;border-radius:2px;flex:none}
+
+  /* tabellen */
+  .scroller{max-height:560px;overflow:auto;border-radius:8px}
+  .scroller tfoot td{position:sticky;bottom:0;background:var(--surface-1);box-shadow:0 -1px 0 var(--border)}
+  table.tbl{width:100%;border-collapse:collapse;font-size:13px}
+  table.tbl th,table.tbl td{padding:6px 8px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap;vertical-align:top}
+  table.tbl th:first-child,table.tbl td:first-child,table.tbl th.l,table.tbl td.l{text-align:left;white-space:normal}
+  table.tbl th{color:var(--text-secondary);font-weight:500;font-size:12px;position:sticky;top:0;background:var(--surface-1);z-index:1;user-select:none}
+  table.tbl th.sortable{cursor:pointer}
+  table.tbl th.sortable:hover{color:var(--text-primary)}
+  table.tbl th .arr{font-size:10px;margin-left:3px;color:var(--text-muted)}
+  table.tbl td.num{font-variant-numeric:tabular-nums}
+  table.tbl tbody tr.click{cursor:pointer}
+  table.tbl tbody tr.click:hover{background:var(--hover)}
+  table.tbl tfoot td{font-weight:600;border-top:1px solid var(--axis);border-bottom:0}
+  table.tbl td .sub{display:block;font-size:11.5px;color:var(--text-muted);white-space:normal}
+  .swdot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px;vertical-align:baseline}
+  .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+  .pill.bad{color:var(--bad);background:var(--bad-bg)} .pill.warn{color:var(--warn);background:var(--warn-bg)}
+  .pill.good{color:var(--good);background:var(--good-bg)} .pill.neutral{color:var(--text-secondary);background:var(--surface-2);border-color:var(--border)}
+  .meter{display:inline-block;width:64px;height:6px;border-radius:3px;background:var(--grid);vertical-align:middle;margin-right:6px;overflow:hidden}
+  .meter i{display:block;height:100%;background:var(--mark)}
+  .more{margin-top:8px;font-size:12.5px;color:var(--text-secondary)}
+  .more button{background:none;border:0;color:var(--brand-ink);cursor:pointer;padding:0;font-size:12.5px;font-weight:500;text-decoration:underline}
+
+  /* diagrammen */
+  svg{display:block;width:100%;height:auto;overflow:visible}
+  .gridline{stroke:var(--grid);stroke-width:1}
+  .axisline{stroke:var(--axis);stroke-width:1}
+  .refline{stroke:var(--text-muted);stroke-width:1;stroke-dasharray:4 4}
+  .tick{fill:var(--text-muted);font-size:11px;font-variant-numeric:tabular-nums}
+  .dlabel{fill:var(--text-secondary);font-size:11px;font-variant-numeric:tabular-nums}
+  .catlabel{fill:var(--text-primary);font-size:11.5px}
+  .hit{fill:transparent;cursor:default}
+  .hit.click{cursor:pointer}
+  .empty{color:var(--text-muted);font-size:13px;padding:22px 0;text-align:center}
+
+  #tip{position:fixed;z-index:99;pointer-events:none;opacity:0;transition:opacity .1s;
+    background:var(--surface-1);border:1px solid var(--border);border-radius:9px;
+    padding:9px 11px;font-size:12px;color:var(--text-secondary);
+    box-shadow:0 6px 24px rgba(0,0,0,.16);max-width:300px}
+  #tip .tt{font-size:12.5px;color:var(--text-primary);font-weight:600;margin-bottom:5px}
+  #tip .row{display:flex;align-items:center;gap:7px;margin-top:3px;justify-content:space-between}
+  #tip .row .k{display:flex;align-items:center;gap:7px}
+  #tip .row .lk{width:12px;height:2px;border-radius:2px;flex:none}
+  #tip .row .v{color:var(--text-primary);font-weight:600;font-variant-numeric:tabular-nums;margin-left:10px}
+
+  .note{background:var(--surface-1);border:1px solid var(--border);border-left:3px solid var(--accent);
+    border-radius:10px;padding:11px 14px;font-size:12.5px;color:var(--text-secondary);margin:0 0 16px;line-height:1.55}
+  .note b{color:var(--text-primary);font-weight:600}
+  .exactlink{font-size:12.5px;color:var(--brand-ink);font-weight:500;white-space:nowrap}
+  .detailhead{display:flex;gap:12px 20px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+  .detailhead h2{font-size:18px}
+  .facts{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--text-secondary);margin-top:8px}
+  .facts b{color:var(--text-primary);font-weight:600}
+  .heat{display:inline-block;min-width:52px;padding:2px 6px;border-radius:5px;text-align:right;font-variant-numeric:tabular-nums}
+  .hidden{display:none !important}
+  footer{margin-top:28px;padding-top:16px;border-top:1px solid var(--border);font-size:12px;color:var(--text-muted);line-height:1.7}
+  footer .maker{color:var(--text-secondary);font-weight:500;margin-bottom:6px}
+  @media (max-width:640px){
+    .brandbar h1{font-size:17px}
+    .tile .val{font-size:22px} .tile.hero .val{font-size:26px}
+    input[type=search]{min-width:0;width:100%}
+    .filters .f.grow{flex:1 1 100%}
+  }
+  @media (prefers-reduced-motion: reduce){ *{transition:none !important} }
+</style>
+
+<div class="brandbar">
+  <div class="inner">
+    <div class="left">
+      __LOGO__
+      <div>
+        <h1 id="pagetitle">__TITLE__</h1>
+        <p class="sub" id="subtitle"></p>
+      </div>
+    </div>
+    <button class="themebtn" id="themebtn" type="button">Donker</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="filters" role="region" aria-label="Filters">
+    <div class="f"><label for="fPreset">Periode</label><select id="fPreset"></select></div>
+    <div class="f"><label for="fFrom">van</label><select id="fFrom"></select><label for="fTo">tot</label><select id="fTo"></select></div>
+    <div class="f"><label for="fChannel">Kanaal</label><select id="fChannel"></select></div>
+    <div class="f"><label for="fGroup">Artikelgroep</label><select id="fGroup"></select></div>
+    <div class="f"><label for="fKind">Klanttype</label><select id="fKind"><option value="">B2B en B2C</option><option value="B2C">Consumenten (B2C)</option><option value="B2B">Zakelijk (B2B)</option></select></div>
+    <div class="f grow"><label for="fSearch">Zoek</label><input type="search" id="fSearch" list="searchlist" placeholder="Artikel, klant of kanaal…" autocomplete="off"><datalist id="searchlist"></datalist></div>
+    <div class="spacer"></div>
+    <button class="backbtn hidden" id="backbtn" type="button">← Terug naar overzicht</button>
+  </div>
+
+  <div id="signals" class="signals" aria-label="Signalen"></div>
+  <div id="notfetched"></div>
+
+  <div id="viewTabs">
+    <div class="tabs" role="tablist" id="tabbar">__TABS__</div>
+    <div id="tabpanels"></div>
+  </div>
+  <div id="viewDetail" class="hidden"></div>
+
+  <footer><div id="footerNote"></div></footer>
+</div>
+<div id="tip" role="status" aria-live="polite"></div>
+
+<script id="payload" type="application/json">__DATA__</script>
+
+<script>
+"use strict";
+/* ===================================================================== kern (gedeeld door de E-commerce Cockpit en de Prijs & Marge Cockpit)
+   Alle cijfers komen uit het JSON-blok met id "payload": factuurregels op grootboekniveau,
+   factuurkoppen, artikelen, relaties en prijzen. Rekenwerk gebeurt hier in de browser.
+   ===================================================================== */
+const DATA = JSON.parse(document.getElementById("payload").textContent);
+const SVGNS = "http://www.w3.org/2000/svg";
+const MONTHS = ["jan","feb","mrt","apr","mei","jun","jul","aug","sep","okt","nov","dec"];
+const MONTHS_LONG = ["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"];
+const DOW = ["ma","di","wo","do","vr","za","zo"];
+const SLOTS = ["--s1","--s2","--s3","--s4","--s5","--s6","--s7"];
+const MAXCAT = SLOTS.length;
+const SNAP = DATA.meta.generated;
+const SNAP_MONTH = SNAP.slice(0,7);
+const DIV = DATA.meta.division;
+const NOTES = DATA.meta.notes || {};
+const MAKER = DATA.meta.maker || "";
+const HOME = (DATA.meta.homeCountry || "NL").toUpperCase();
+const EU = new Set(["AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE"]);
+const COUNTRY_NAMES = {NL:"Nederland",BE:"België",DE:"Duitsland",FR:"Frankrijk",AT:"Oostenrijk",CH:"Zwitserland",GB:"Verenigd Koninkrijk",US:"Verenigde Staten",ES:"Spanje",IT:"Italië",LU:"Luxemburg",DK:"Denemarken",SE:"Zweden",PL:"Polen",IE:"Ierland",CZ:"Tsjechië",NO:"Noorwegen",PT:"Portugal",CN:"China",KE:"Kenia"};
+
+/* ---------- hulpen ---------- */
+const el = (t, a, p) => { const n = document.createElement(t); if(a) for(const k in a){ if(k==="text") n.textContent=a[k]; else n.setAttribute(k,a[k]); } if(p) p.appendChild(n); return n; };
+const sv = (t, a, p) => { const n = document.createElementNS(SVGNS,t); if(a) for(const k in a){ if(k==="text") n.textContent=a[k]; else n.setAttribute(k,a[k]); } if(p) p.appendChild(n); return n; };
+const eur  = n => (n<0?"−":"") + "€ " + Math.round(Math.abs(n||0)).toLocaleString("nl-NL");
+const eur2 = n => (n<0?"−":"") + "€ " + Math.abs(n||0).toLocaleString("nl-NL",{minimumFractionDigits:2,maximumFractionDigits:2});
+const num  = n => (Math.round((n||0)*100)/100).toLocaleString("nl-NL");
+const num1 = n => (n||0).toLocaleString("nl-NL",{minimumFractionDigits:1,maximumFractionDigits:1});
+const int  = n => Math.round(n||0).toLocaleString("nl-NL");
+const pct  = n => (n===null||n===undefined||!isFinite(n)) ? "–" : (n*100).toLocaleString("nl-NL",{minimumFractionDigits:1,maximumFractionDigits:1}) + "%";
+const pct0 = n => (n===null||n===undefined||!isFinite(n)) ? "–" : Math.round(n*100).toLocaleString("nl-NL") + "%";
+const signed = (n, f) => (n>0?"+":"") + f(n);
+const days = n => (n===null||n===undefined||!isFinite(n)) ? "–" : (n<0?"−":"") + Math.round(Math.abs(n)).toLocaleString("nl-NL") + " d";
+const pl = (n, one, many) => int(n) + " " + (Math.round(n)===1 ? one : many);
+const compact = n => Math.abs(n)>=1e6 ? (n/1e6).toLocaleString("nl-NL",{maximumFractionDigits:1})+"M" : Math.abs(n)>=1e3 ? (n/1e3).toLocaleString("nl-NL",{maximumFractionDigits:0})+"K" : int(n);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const C = css;
+const fmtDate = s => { if(!s) return "–"; const [y,m,d] = s.split("-"); return d+"-"+m+"-"+y; };
+const fmtMonth = k => { const [y,m] = k.split("-"); return MONTHS[+m-1] + " " + y.slice(2); };
+const fmtMonthLong = k => { const [y,m] = k.split("-"); return MONTHS_LONG[+m-1] + " " + y; };
+const sum = (arr, f) => arr.reduce((s,x)=>s+(f?f(x):x), 0);
+const by = (arr, keyF) => { const m = new Map(); arr.forEach(x=>{ const k = keyF(x); if(!m.has(k)) m.set(k,[]); m.get(k).push(x); }); return m; };
+const uniq = arr => [...new Set(arr)];
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const median = arr => { if(!arr.length) return null; const s = arr.slice().sort((a,b)=>a-b); const m = Math.floor(s.length/2); return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
+const daysBetween = (a,b) => Math.round((new Date(b) - new Date(a))/86400000);
+const monthKey = s => s ? s.slice(0,7) : null;
+const addMonths = (k, n) => { const [y,m] = k.split("-").map(Number); const d = new Date(y, m-1+n, 1); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); };
+const monthRange = (a,b) => { const out=[]; let k=a; while(k<=b){ out.push(k); k=addMonths(k,1); if(out.length>240) break; } return out; };
+const trunc = (s,n) => (s||"").length>n ? s.slice(0,n-1)+"…" : (s||"");
+const countryName = c => COUNTRY_NAMES[c] || c || "Onbekend";
+const isoWeek = s => { const d = new Date(Date.UTC(+s.slice(0,4), +s.slice(5,7)-1, +s.slice(8,10))); const day = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() + 4 - day); const y = d.getUTCFullYear(); const w = Math.ceil((((d - Date.UTC(y,0,1))/86400000) + 1)/7); return y + "-W" + String(w).padStart(2,"0"); };
+
+/* ---------- indexen ---------- */
+const ITEM = {}; DATA.items.forEach(i => ITEM[i.code] = i);
+const GROUPNAME = {}; DATA.groups.forEach(g => GROUPNAME[g.code] = g.name);
+const ACCT = {}; DATA.accounts.forEach(a => { if(a.code) ACCT[a.code] = a; });
+const itemName = c => ITEM[c] ? ITEM[c].desc : (c || "Zonder artikel");
+const itemGroup = c => ITEM[c] ? (ITEM[c].group || "") : "";
+const itemGroupName = c => ITEM[c] ? (ITEM[c].groupName || "Zonder artikelgroep") : "Zonder artikel";
+const itemCost = c => ITEM[c] ? (ITEM[c].costAvg || ITEM[c].costStd || 0) : 0;
+/* dienst- en kostenregels (verzendkosten, toeslagen) zijn geen producten voor mandjes- en cross-sellanalyses */
+const SERVICE_RE = /verzend|shipping|transport|bezorg|porto|toeslag|korting|discount|\bfee\b|servicekosten|voorrij|handling|betaalkosten|statiegeld|emballage|administratiekosten/i;
+const isServiceItem = c => !ITEM[c] || SERVICE_RE.test(ITEM[c].desc + " " + c) || /^(srv|serv|dienst|verzend|kosten)/i.test(ITEM[c].group || "");
+const itemList = c => ITEM[c] ? (ITEM[c].listPrice || 0) : 0;
+const acctName = code => (ACCT[code] || {}).name || (code ? "Relatie " + code : "Zonder relatie");
+const VATDESC = {}; (DATA.vatCodes||[]).forEach(v => VATDESC[v.code] = v.desc || "");
+const vatLabel = code => code ? code + (VATDESC[code] ? " · " + VATDESC[code] : "") : "–";
+const acctKind = code => (ACCT[code] || {}).kind || "B2C";
+const acctCountry = code => ((ACCT[code] || {}).country || HOME).toUpperCase();
+
+/* regels: compacte arrays → objecten, één keer */
+const LC = {}; DATA.lineCols.forEach((c,i)=>LC[c]=i);
+const LINES = DATA.lines.map(a => ({inv:a[LC.inv], date:a[LC.date], cust:a[LC.cust], item:a[LC.item], qty:a[LC.qty], amount:a[LC.amount], vat:a[LC.vat], vatPct:a[LC.vatPct]||0, gl:a[LC.gl], channel:a[LC.channel], journal:a[LC.journal], kind:a[LC.kind]}));
+LINES.forEach(l => { l.m = l.date.slice(0,7); l.y = +l.date.slice(0,4); l.cost = l.item ? itemCost(l.item) : 0; l.costAmt = l.cost ? l.qty * l.cost : null; l.list = l.item ? itemList(l.item) : 0; l.listAmt = l.list ? l.qty * l.list : null;
+  l.custKind = l.cust ? acctKind(l.cust) : "B2C"; l.country = l.cust ? acctCountry(l.cust) : HOME; l.group = l.item ? itemGroup(l.item) : ""; });
+const CC = {}; DATA.costCols.forEach((c,i)=>CC[c]=i);
+const COGS = (DATA.cogs||[]).map(a => ({date:a[CC.date], item:a[CC.item], amount:a[CC.amount], journal:a[CC.journal], m:a[CC.date].slice(0,7)}));
+
+/* facturen: koppen verrijkt met hun regels */
+const INV = {}; const INVOICES = DATA.invoices;
+INVOICES.forEach(i => { i.lines = []; i.kind = (i.type===8021 || i.type===8024) ? "C" : "S"; i.m = i.date ? i.date.slice(0,7) : null; i.dow = i.date ? ((new Date(i.date).getDay()+6)%7) : null;
+  i.custKind = i.cust ? acctKind(i.cust) : "B2C"; i.country = i.cust ? acctCountry(i.cust) : HOME; if(!i.custName) i.custName = acctName(i.cust); if(i.nr) INV[i.nr] = i; });
+LINES.forEach(l => { if(l.inv && INV[l.inv]) INV[l.inv].lines.push(l); });
+INVOICES.forEach(i => { i.qty = sum(i.lines.filter(l=>l.item), l=>l.qty); i.itemCount = uniq(i.lines.filter(l=>l.item).map(l=>l.item)).length; });
+/* creditnota → oorspronkelijke factuur: refInv, een factuurnummer in de omschrijving, of dezelfde referentie */
+const REF_BY_YOURREF = new Map(); INVOICES.forEach(i => { if(i.kind==="S" && i.yourRef && i.nr) REF_BY_YOURREF.set(i.yourRef, i.nr); });
+INVOICES.forEach(i => { if(i.kind!=="C") return; let ref = i.refInv || null;
+  if(!ref && i.desc){ const m = i.desc.match(/\b(\d{6,10})\b/); if(m && INV[+m[1]] && INV[+m[1]].kind==="S") ref = +m[1]; }
+  if(!ref && i.yourRef && REF_BY_YOURREF.has(i.yourRef)) ref = REF_BY_YOURREF.get(i.yourRef);
+  i.refInv = ref || null; });
+/* eerste bestelling per klant (alle data, ook onverwerkt) */
+const FIRST = {}; INVOICES.forEach(i => { if(i.kind==="S" && i.cust && i.date){ if(!FIRST[i.cust] || i.date < FIRST[i.cust]) FIRST[i.cust] = i.date; } });
+/* kanalen zijn factuurkanalen; omzet zonder factuur ("Overige omzet") staat buiten de kanaalanalyses en apart in de kerncijfers */
+const CHANNELS = DATA.meta.channels.filter(c => c !== "Overige omzet");
+/* vaste kleur per kanaal, op omzet gerangschikt, nooit meer dan zeven */
+const CHANNEL_SLOT = {};
+(function(){ const tot = {}; LINES.forEach(l => { if(l.kind!=="O") tot[l.channel] = (tot[l.channel]||0) + Math.abs(l.amount); }); Object.keys(tot).sort((a,b)=>tot[b]-tot[a]).forEach((c,i)=>{ if(i<MAXCAT) CHANNEL_SLOT[c] = SLOTS[i]; }); })();
+const channelColor = c => CHANNEL_SLOT[c] ? css(CHANNEL_SLOT[c]) : css("--other");
+
+/* ---------- toestand ---------- */
+const state = { tab: null, preset: "year", from: DATA.meta.currentYear+"-01", to: DATA.meta.currentYear+"-12", channel: "", group: "", kind: "", detail: null, seg: {} };
+const seg = (id, def) => state.seg[id] === undefined ? (state.seg[id] = def) : state.seg[id];
+
+/* ---------- periode ---------- */
+const ALL_MONTHS = (function(){ const ks = LINES.map(l=>l.m).concat(INVOICES.map(i=>i.m)).filter(Boolean); ks.push(SNAP_MONTH); const s = ks.sort(); return monthRange(s[0], s[s.length-1]); })();
+const PRESETS = [
+  {key:"year",  label:"Boekjaar " + DATA.meta.currentYear, range:()=>[DATA.meta.currentYear+"-01", DATA.meta.currentYear+"-12"]},
+  {key:"prev",  label:"Boekjaar " + (DATA.meta.currentYear-1), range:()=>[(DATA.meta.currentYear-1)+"-01", (DATA.meta.currentYear-1)+"-12"]},
+  {key:"m12",   label:"Laatste 12 maanden", range:()=>[addMonths(SNAP_MONTH,-11), SNAP_MONTH]},
+  {key:"m3",    label:"Laatste 3 maanden", range:()=>[addMonths(SNAP_MONTH,-2), SNAP_MONTH]},
+  {key:"m1",    label:"Deze maand", range:()=>[SNAP_MONTH, SNAP_MONTH]},
+  {key:"all",   label:"Alle data", range:()=>[ALL_MONTHS[0], ALL_MONTHS[ALL_MONTHS.length-1]]},
+  {key:"custom", label:"Eigen bereik", range:null},
+];
+const inPeriod = k => k && k >= state.from && k <= state.to;
+const periodMonths = () => monthRange(state.from, state.to < SNAP_MONTH ? state.to : SNAP_MONTH);
+const periodDays = () => { const ms = periodMonths(); if(!ms.length) return 1; const a = new Date(ms[0]+"-01"); const last = ms[ms.length-1]; const b = last===SNAP_MONTH ? new Date(SNAP) : new Date(new Date(addMonths(last,1)+"-01") - 86400000); return Math.max(1, daysBetween(a,b)+1); };
+const periodLabel = () => state.from===state.to ? fmtMonthLong(state.from) : (fmtMonth(state.from) + " t/m " + fmtMonth(state.to));
+/* vorige periode van gelijke lengte, direct ervoor */
+const prevRange = () => { const n = monthRange(state.from, state.to).length; return [addMonths(state.from,-n), addMonths(state.from,-1)]; };
+const inRange = (k, r) => k && k >= r[0] && k <= r[1];
+
+/* ---------- filters ---------- */
+const lineOK = l => (!state.channel || l.channel===state.channel) && (!state.group || l.group===state.group) && (!state.kind || l.custKind===state.kind);
+const invOK = i => (!state.channel || i.channel===state.channel) && (!state.kind || i.custKind===state.kind);
+/* selecties */
+function linesSel(range){ const r = range || [state.from, state.to]; return LINES.filter(l => inRange(l.m, r) && lineOK(l)); }
+function salesLines(range){ return linesSel(range).filter(l => l.kind==="S"); }
+function creditLines(range){ return linesSel(range).filter(l => l.kind==="C"); }
+/* facturen in de periode; bij een artikelgroepfilter tellen alleen facturen met een regel in die groep, en hun bedrag is dat van die regels */
+function invoicesSel(range){
+  const r = range || [state.from, state.to];
+  const out = [];
+  INVOICES.forEach(i => { if(!inRange(i.m, r) || !invOK(i)) return;
+    if(state.group){ const ls = i.lines.filter(l=>l.group===state.group); if(!ls.length) return; out.push({...i, selLines: ls, selAmount: sum(ls,l=>l.amount)}); }
+    else out.push({...i, selLines: i.lines, selAmount: i.lines.length ? sum(i.lines,l=>l.amount) : i.amount}); });
+  return out;
+}
+const orders = range => invoicesSel(range).filter(i => i.kind==="S");
+const credits = range => invoicesSel(range).filter(i => i.kind==="C");
+
+/* ---------- basiscijfers ----------
+   revenue = netto-omzet uit facturen (verkoopregels min creditregels); other = omzetboekingen zonder factuur
+   (bank of memoriaal rechtstreeks op een omzetrekening); glTotal = beide samen, gelijk aan het grootboek. */
+function basics(range){
+  const sl = salesLines(range), cl = creditLines(range), all = linesSel(range);
+  const os = orders(range), processed = os.filter(o=>o.processed), unproc = os.filter(o=>!o.processed);
+  const gross = sum(sl, l=>l.amount), credit = -sum(cl, l=>l.amount), other = sum(all.filter(l=>l.kind==="O"), l=>l.amount), revenue = gross - credit;
+  const withCost = sl.filter(l=>l.costAmt!==null); const cost = sum(withCost, l=>l.costAmt); const revWithCost = sum(withCost, l=>l.amount);
+  const newCust = os.filter(o => o.cust && FIRST[o.cust] === o.date);
+  return {revenue, gross, credit, other, glTotal: revenue + other, creditPct: gross ? credit/gross : null, orders: processed.length, ordersAll: os.length, unproc: unproc.length, unprocAmount: sum(unproc, o=>o.selAmount),
+    aov: processed.length ? gross/processed.length : null, itemsPerOrder: processed.length ? sum(processed, o=>o.selLines.filter(l=>l.item && l.kind==="S").length)/processed.length : null,
+    customers: uniq(os.map(o=>o.cust).filter(Boolean)).length, newCustomers: uniq(newCust.map(o=>o.cust)).length,
+    cost, revWithCost, margin: revWithCost - cost, marginPct: revWithCost ? (revWithCost - cost)/revWithCost : null, coverage: gross ? revWithCost/gross : null,
+    lines: sl.length};
+}
+/* per maand */
+function monthly(f){
+  const ms = periodMonths(); const idx = {}; ms.forEach((m,i)=>idx[m]=i);
+  const out = { months: ms, pts: ms.map(k=>({label:fmtMonth(k), long:fmtMonthLong(k)})) };
+  const z = () => ms.map(()=>0);
+  ["revenue","gross","credit","other","orders","newCustomers","cost","revWithCost","listAmt","amtWithList","qty","creditCount"].forEach(k => out[k] = z());
+  linesSel().forEach(l => { const i = idx[l.m]; if(i===undefined) return; if(l.kind==="O"){ out.other[i] += l.amount; return; } out.revenue[i] += l.amount; if(l.kind==="S"){ out.gross[i] += l.amount; out.qty[i] += l.qty; if(l.costAmt!==null){ out.cost[i] += l.costAmt; out.revWithCost[i] += l.amount; } if(l.listAmt!==null && l.qty>0){ out.listAmt[i] += l.listAmt; out.amtWithList[i] += l.amount; } } else if(l.kind==="C") out.credit[i] -= l.amount; });
+  orders().forEach(o => { const i = idx[o.m]; if(i===undefined || !o.processed) return; out.orders[i]++; if(o.cust && FIRST[o.cust]===o.date) out.newCustomers[i]++; });
+  credits().forEach(o => { const i = idx[o.m]; if(i!==undefined) out.creditCount[i]++; });
+  return out;
+}
+/* per week (laatste n weken binnen de periode) */
+function weekly(){
+  const wk = new Map();
+  linesSel().forEach(l => { if(l.kind==="O") return; const k = isoWeek(l.date); const o = wk.get(k) || {key:k, revenue:0, gross:0, orders:new Set()}; o.revenue += l.amount; if(l.kind==="S"){ o.gross += l.amount; if(l.inv) o.orders.add(l.inv); } wk.set(k,o); });
+  return [...wk.values()].sort((a,b)=>a.key.localeCompare(b.key)).map(o=>({...o, orders:o.orders.size, label:"wk "+o.key.slice(6)}));
+}
+/* groepering van regels op een sleutel */
+function groupLines(lines, keyF, nameF){
+  const m = new Map();
+  lines.forEach(l => { const k = keyF(l); const o = m.get(k) || {key:k, name: nameF ? nameF(k) : k, revenue:0, gross:0, credit:0, qty:0, cost:0, revWithCost:0, listAmt:0, amtWithList:0, orders:new Set(), lines:0, customers:new Set()};
+    o.revenue += l.amount; if(l.kind==="S"){ o.gross += l.amount; o.qty += l.qty; o.lines++; if(l.inv) o.orders.add(l.inv); if(l.cust) o.customers.add(l.cust); if(l.costAmt!==null){ o.cost += l.costAmt; o.revWithCost += l.amount; } if(l.listAmt!==null && l.qty>0){ o.listAmt += l.listAmt; o.amtWithList += l.amount; } }
+    else if(l.kind==="C"){ o.credit -= l.amount; } m.set(k,o); });
+  return [...m.values()].map(o => { const orders = o.orders.size, customers = o.customers.size;
+    return {...o, orders, customers, margin:o.revWithCost-o.cost, marginPct: o.revWithCost ? (o.revWithCost-o.cost)/o.revWithCost : null,
+    discountPct: o.listAmt ? 1 - o.amtWithList/o.listAmt : null, discount: o.listAmt ? o.listAmt - o.amtWithList : 0, creditPct: o.gross ? o.credit/o.gross : null, aov: orders ? o.gross/orders : null}; });
+}
+const byChannel = (range) => groupLines(linesSel(range).filter(l=>l.kind!=="O"), l=>l.channel);
+const byGroup = (range) => groupLines(linesSel(range).filter(l=>l.item), l=>l.group, k=>GROUPNAME[k]||"Zonder artikelgroep");
+const byItem = (range) => groupLines(linesSel(range).filter(l=>l.item), l=>l.item, itemName);
+const byCustomer = (range) => groupLines(linesSel(range).filter(l=>l.cust), l=>l.cust, acctName);
+const byCountry = (range) => groupLines(linesSel(range).filter(l=>l.kind!=="O"), l=>l.country, countryName);
+
+/* ---------- tooltip ---------- */
+const tip = document.getElementById("tip");
+function showTip(ev, title, rows){
+  tip.textContent = ""; el("div",{class:"tt",text:title},tip);
+  (rows||[]).forEach(r=>{ const d = el("div",{class:"row"},tip); const k = el("span",{class:"k"},d); if(r.color){ const c = el("span",{class:"lk"},k); c.style.background = r.color; } el("span",{text:r.label},k); el("span",{class:"v",text:r.value},d); });
+  tip.style.opacity = "1"; moveTip(ev);
+}
+function moveTip(ev){ const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight; let x = ev.clientX + pad, y = ev.clientY + pad; if(x + w > innerWidth - 8) x = ev.clientX - w - pad; if(y + h > innerHeight - 8) y = ev.clientY - h - pad; tip.style.left = Math.max(8,x) + "px"; tip.style.top = Math.max(8,y) + "px"; }
+function hideTip(){ tip.style.opacity = "0"; }
+addEventListener("scroll", hideTip, true);
+
+/* ===================================================================== bouwstenen
+   Kaarten, schakelaars, tabellen en de drie diagramvormen (horizontale staaf,
+   lijn, gegroepeerde staaf). Eén serie = één kleur (--mark); meer series krijgen
+   de vaste slots in volgorde en nooit een achtste hue. Elk diagram heeft een
+   tabelweergave; tooltips zijn een aanvulling, nooit de enige weg naar een getal.
+   ===================================================================== */
+
+/* kaart met kop, ondertitel en schakelaars; geeft refs terug */
+function card(parent, opts){
+  const c = el("section",{class:"card"+(opts.wide?" wide":"")+(opts.cls?" "+opts.cls:"")},parent);
+  const head = el("div",{class:"cardhead"},c);
+  const left = el("div",null,head);
+  el("h2",{text:opts.title},left);
+  const cap = el("p",{class:"cap"},left);
+  const ctl = el("div",{class:"ctl"},head);
+  const segs = {};
+  (opts.segs||[]).forEach(sg => {
+    const cur = seg(opts.id+":"+sg.key, sg.def);
+    const box = el("div",{class:"seg",role:"group","aria-label":sg.label||sg.key},ctl);
+    sg.options.forEach(([val,label]) => {
+      const b = el("button",{type:"button",text:label,"aria-pressed":String(val===cur)},box);
+      b.addEventListener("click",()=>{ state.seg[opts.id+":"+sg.key] = val; box.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed","false")); b.setAttribute("aria-pressed","true"); if(opts.onChange) opts.onChange(); });
+    });
+    segs[sg.key] = cur;
+  });
+  const body = el("div",null,c);
+  return {root:c, cap, body, segs, setCap: t => { cap.textContent = t; }};
+}
+/* kaart met Diagram/Tabel-schakelaar; render(chartHost, tableHost) tekent beide, zichtbaarheid volgt de keuze */
+function chartCard(parent, opts, render){
+  const segs = (opts.segs||[]).concat([{key:"view", options:[["chart","Diagram"],["table","Tabel"]], def:"chart", label:"Weergave"}]);
+  const c = card(parent, {...opts, segs, onChange: () => draw()});
+  function draw(){
+    c.body.textContent = "";
+    const view = seg(opts.id+":view","chart");
+    const chart = el("div",{class: view==="chart" ? "" : "hidden"},c.body);
+    const table = el("div",{class:"scroller"+(view==="table" ? "" : " hidden")},c.body);
+    const sel = {}; (opts.segs||[]).forEach(sg => sel[sg.key] = seg(opts.id+":"+sg.key, sg.def));
+    render(chart, table, sel, c);
+  }
+  DRAW_QUEUE.push(draw);   // tekenen nadat alle kaarten in het raster staan, zodat de breedte klopt
+  return c;
+}
+const DRAW_QUEUE = [];
+function flushDraws(){ while(DRAW_QUEUE.length) DRAW_QUEUE.shift()(); }
+
+/* KPI-tegel */
+function tile(parent, lab, val, sub, opts){
+  opts = opts || {};
+  const t = el("div",{class:"tile"+(opts.hero?" hero":"")+(opts.tone?" "+opts.tone:"")},parent);
+  el("div",{class:"lab",text:lab},t);
+  el("div",{class:"val"+(String(val).length>10?" long":String(val).length>8?" mid":""),text:val},t);
+  if(sub) el("div",{class:"sub",text:sub},t);
+  if(opts.state) el("div",{class:"state",text:opts.state},t);
+  return t;
+}
+function pill(tone, text){ return el("span",{class:"pill "+tone,text}); }
+function empty(host, text){ el("div",{class:"empty",text},host); }
+function exactLink(parent, href, text){ return el("a",{class:"exactlink",href,target:"_blank",rel:"noopener",text:(text||"Open in Exact")+" ↗"},parent); }
+const linkItem = id => "https://start.exactonline.nl/docs/ItemCard.aspx?ID="+id+"&Division="+DIV;
+const linkAccount = id => "https://start.exactonline.nl/docs/CRMAccountCard.aspx?_Division_="+DIV+"&AccountID="+id;
+const linkOrder = id => "https://start.exactonline.nl/docs/SlsSalesOrderEntry.aspx?BCAction=1&EntryID=%7b"+id+"%7d&_Division_="+DIV;
+
+/* sorteerbare tabel. cols: [{label, key|val(row), fmt, align:'l', sort(row) , total:'sum'|fn|false}] */
+function table(host, cols, rows, opts){
+  opts = opts || {};
+  host.textContent = "";
+  if(!host.classList.contains("scroller")) host.style.overflowX = "auto";
+  if(!rows.length){ empty(host, opts.emptyText || "Geen regels in deze selectie."); return; }
+  const sid = opts.id ? "sort:"+opts.id : null;
+  let sort = sid ? state.seg[sid] : null;
+  if(!sort && opts.sort){ sort = opts.sort; if(sid) state.seg[sid] = sort; }
+  const val = (c,r) => c.val ? c.val(r) : r[c.key];
+  const sortVal = (c,r) => c.sort ? c.sort(r) : val(c,r);
+  let data = rows.slice();
+  if(sort){
+    const c = cols[sort.col];
+    if(c) data.sort((a,b)=>{ const x = sortVal(c,a), y = sortVal(c,b); const cmp = (typeof x === "number" && typeof y === "number") ? x-y : String(x??"").localeCompare(String(y??""),"nl",{numeric:true}); return sort.dir==="asc" ? cmp : -cmp; });
+  }
+  const limit = opts.limit && !seg("more:"+opts.id, false) ? opts.limit : Infinity;
+  const t = el("table",{class:"tbl"},host);
+  const hr = el("tr",null,el("thead",null,t));
+  cols.forEach((c,i)=>{
+    const th = el("th",{class:(c.align==="l"?"l ":"")+"sortable"},hr);
+    th.appendChild(document.createTextNode(c.label));
+    if(sort && sort.col===i) el("span",{class:"arr",text: sort.dir==="asc" ? "▲" : "▼"},th);
+    th.addEventListener("click",()=>{ const dir = (sort && sort.col===i && sort.dir==="desc") ? "asc" : "desc"; const s = {col:i, dir}; if(sid) state.seg[sid] = s; table(host, cols, rows, {...opts, sort:s}); });
+  });
+  const tb = el("tbody",null,t);
+  data.slice(0,limit).forEach(r=>{
+    const tr = el("tr",{class: opts.onRow && opts.onRow(r) ? "click" : ""},tb);
+    cols.forEach(c=>{
+      const td = el("td",{class:(c.align==="l"?"l":"num")},tr);
+      const v = val(c,r);
+      if(c.render) c.render(td, r, v); else td.textContent = c.fmt ? c.fmt(v, r) : (v===null||v===undefined ? "–" : String(v));
+    });
+    if(opts.onRow){ const fn = opts.onRow(r); if(fn) tr.addEventListener("click",fn); }
+  });
+  if(opts.totals){
+    const tf = el("tr",null,el("tfoot",null,t));
+    cols.forEach((c,i)=>{
+      const td = el("td",{class:(c.align==="l"?"l":"num")},tf);
+      if(i===0){ td.textContent = "Totaal (" + int(rows.length) + ")"; return; }
+      if(c.total==="sum"){ td.textContent = (c.fmt||num)(sum(rows, r=>val(c,r)||0)); }
+      else if(typeof c.total === "function"){ td.textContent = c.total(rows); }
+    });
+  }
+  /* "toon alle" staat buiten een scrollende tabel, zodat hij altijd zichtbaar is */
+  const inScroller = host.classList.contains("scroller");
+  if(inScroller && host.nextElementSibling && host.nextElementSibling.classList.contains("more")) host.nextElementSibling.remove();
+  if(data.length > limit){
+    const m = el("div",{class:"more"});
+    if(inScroller) host.insertAdjacentElement("afterend", m); else host.appendChild(m);
+    const b = el("button",{type:"button",text:"Toon alle " + int(data.length) + " regels"},m);
+    b.addEventListener("click",()=>{ state.seg["more:"+opts.id] = true; table(host, cols, rows, opts); });
+  }
+}
+
+/* breedte van de viewBox = breedte van de kaart, zodat tekst op ware grootte rendert (min 480, max 900) */
+function chartWidth(host){ const w = Math.round((host.getBoundingClientRect().width) || (host.parentElement && host.parentElement.getBoundingClientRect().width) || 0); return w ? Math.max(360, Math.min(900, w)) : 900; }
+
+/* nette astickstappen */
+function niceTicks(min,max,count){
+  if(max===min){ max = min+1; }
+  const span = max-min, raw = span/count;
+  const mag = Math.pow(10,Math.floor(Math.log10(Math.abs(raw)||1)));
+  const norm = raw/mag;
+  const stepN = norm<1.5?1:norm<3?2:norm<7?5:10;
+  const step = stepN*mag;
+  const lo = Math.floor(min/step)*step, hi = Math.ceil(max/step)*step;
+  const out = []; for(let v=lo; v<=hi+step/2; v+=step) out.push(Math.round(v*1e6)/1e6);
+  return out;
+}
+
+/* horizontale staven. rows: [{key,label,value,extra,color,onClick,sub}]: negatieve waarden krijgen een nulas en row.color (status) */
+function hbars(host, rows, opts){
+  opts = opts || {};
+  host.textContent = "";
+  if(!rows.length){ empty(host, opts.emptyText || "Niets te tonen in deze selectie."); return; }
+  const fmt = opts.fmt || eur, measure = opts.measure || "Waarde";
+  const W = chartWidth(host), labelW = Math.min(opts.labelW || 200, Math.round(W*0.3)), rowH = 30, barH = 18, pad = 12;
+  const fmt0 = opts.fmt || eur;
+  const longest = Math.max(...rows.map(r => (fmt0(r.value) + (r.extra ? "  ·  " + r.extra : "")).length));
+  const valW = Math.min(Math.round(W*0.34), Math.max(70, Math.round(longest*6.3) + 12));
+  const H = pad*2 + rows.length*rowH + 22;
+  const left = labelW, plotW = W - left - valW;
+  const maxV = Math.max(0, ...rows.map(r=>r.value)), minV = Math.min(0, ...rows.map(r=>r.value));
+  const ticks = niceTicks(minV, maxV, 4);
+  const lo = ticks[0], hi = ticks[ticks.length-1];
+  const X = v => left + ((v-lo)/((hi-lo)||1))*plotW;
+  const svg = sv("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":measure},host);
+  ticks.forEach(t=>{ const x = X(t); sv("line",{x1:x,y1:pad,x2:x,y2:pad+rows.length*rowH,class:"gridline"},svg);
+    sv("text",{x:x,y:pad+rows.length*rowH+16,"text-anchor":"middle",class:"tick",text:opts.tickFmt ? opts.tickFmt(t) : compact(t)},svg); });
+  sv("line",{x1:X(0),y1:pad,x2:X(0),y2:pad+rows.length*rowH,class:"axisline"},svg);
+  const mark = css("--mark");
+  rows.forEach((r,i)=>{
+    const y = pad + i*rowH + (rowH-barH)/2;
+    const x0 = X(0), x1 = X(r.value);
+    const w = Math.max(2, Math.abs(x1-x0)), neg = r.value < 0;
+    const rad = Math.min(4,w);
+    const color = r.color || mark;
+    let d;
+    if(!neg) d = ["M",x0,y,"H",x0+w-rad,"a",rad,rad,0,0,1,rad,rad,"V",y+barH-rad,"a",rad,rad,0,0,1,-rad,rad,"H",x0,"Z"].join(" ");
+    else d = ["M",x0,y,"H",x0-w+rad,"a",rad,rad,0,0,0,-rad,rad,"V",y+barH-rad,"a",rad,rad,0,0,0,rad,rad,"H",x0,"Z"].join(" ");
+    const p = sv("path",{d,fill:color},svg);
+    sv("text",{x:left-10,y:y+barH/2+4,"text-anchor":"end",class:"catlabel",text:trunc(r.label, Math.floor(labelW/6.4))},svg);
+    const lbl = fmt(r.value) + (r.extra ? "  ·  " + r.extra : "");
+    if(!neg) sv("text",{x:x0+w+8,y:y+barH/2+4,class:"dlabel",text:lbl},svg);
+    else sv("text",{x:x0+8,y:y+barH/2+4,class:"dlabel",text:lbl},svg);
+    const hit = sv("rect",{x:0,y:pad+i*rowH,width:W,height:rowH,class:"hit"+(r.onClick?" click":"")},svg);
+    hit.addEventListener("pointerenter",ev=>{ p.setAttribute("opacity","0.8"); showTip(ev, r.label, [{color,label:measure,value:fmt(r.value)}].concat(r.tipRows||[])); });
+    hit.addEventListener("pointermove",moveTip);
+    hit.addEventListener("pointerleave",()=>{ p.removeAttribute("opacity"); hideTip(); });
+    if(r.onClick) hit.addEventListener("click", r.onClick);
+  });
+}
+
+/* lijndiagram met kruisdraad. points: [{label}], series: [{name,color,values}] */
+function lineChart(host, points, series, opts){
+  opts = opts || {};
+  host.textContent = "";
+  if(!points.length || !series.length || !series.some(s=>s.values.some(v=>v))){ empty(host, opts.emptyText || "Geen waarden in deze periode."); return; }
+  const fmt = opts.fmt || eur;
+  const W=chartWidth(host), left=Math.min(76, Math.round(W*0.11)), right=24, top=16, bottom=42, plotH=opts.height||(W<600?200:260), H=top+plotH+bottom, plotW=W-left-right;
+  let vals = []; series.forEach(s=>vals=vals.concat(s.values.filter(v=>v!==null)));
+  let max = Math.max(...vals, opts.minMax||0), min = Math.min(...vals, 0);
+  const ticks = niceTicks(min,max,5); min = ticks[0]; max = ticks[ticks.length-1];
+  const X = i => points.length===1 ? left+plotW/2 : left + (i/(points.length-1))*plotW;
+  const Y = v => top + plotH - ((v-min)/((max-min)||1))*plotH;
+  const svg = sv("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":opts.label||"Lijndiagram"},host);
+  ticks.forEach(t=>{ const y = Y(t); sv("line",{x1:left,y1:y,x2:left+plotW,y2:y,class:"gridline"},svg);
+    sv("text",{x:left-10,y:y+4,"text-anchor":"end",class:"tick",text:opts.tickFmt ? opts.tickFmt(t) : compact(t)},svg); });
+  sv("line",{x1:left,y1:Y(0),x2:left+plotW,y2:Y(0),class:"axisline"},svg);
+  (opts.refLines||[]).forEach(rl => { const y = Y(rl.value); sv("line",{x1:left,y1:y,x2:left+plotW,y2:y,class:"refline"},svg); sv("text",{x:left+8,y:y-5,class:"tick",text:rl.label},svg); });
+  const step = Math.ceil(points.length/(W<600?7:14));
+  points.forEach((pt,i)=>{ if(i%step===0 || i===points.length-1) sv("text",{x:X(i),y:top+plotH+20,"text-anchor":"middle",class:"tick",text:pt.label},svg); });
+  const single = series.length === 1;
+  series.forEach(s=>{
+    const pts = s.values.map((v,i)=>v===null?null:[X(i),Y(v)]);
+    if(single && opts.area !== false){
+      const d = "M"+X(0)+" "+Y(0)+" " + pts.map(p=>p?"L"+p[0]+" "+p[1]:"").join(" ") + " L"+X(points.length-1)+" "+Y(0)+" Z";
+      const ar = sv("path",{d,fill:s.color},svg); ar.setAttribute("opacity","0.10");
+    }
+    let d = ""; pts.forEach((p,i)=>{ if(!p) return; d += (d && pts[i-1] ? "L" : "M") + p[0]+" "+p[1]+" "; });
+    sv("path",{d,fill:"none",stroke:s.color,"stroke-width":"2","stroke-linejoin":"round","stroke-linecap":"round"},svg);
+    if(points.length===1) sv("circle",{cx:X(0),cy:Y(s.values[0]||0),r:4.5,fill:s.color},svg);
+  });
+  series.forEach(s=>{ const i = points.length-1; if(s.values[i]!==null) sv("circle",{cx:X(i),cy:Y(s.values[i]),r:4.5,fill:s.color,stroke:css("--surface-1"),"stroke-width":"2"},svg); });
+  const cross = sv("line",{x1:0,y1:top,x2:0,y2:top+plotH,stroke:css("--axis"),"stroke-width":"1",opacity:"0"},svg);
+  const dots = sv("g",{opacity:"0"},svg);
+  series.forEach(()=>sv("circle",{r:4.5,fill:"none",stroke:css("--surface-1"),"stroke-width":"2"},dots));
+  points.forEach((pt,i)=>{
+    const bw = plotW/Math.max(1,points.length-1||1);
+    const hit = sv("rect",{x:X(i)-bw/2,y:top,width:bw,height:plotH,class:"hit"},svg);
+    const on = ev=>{
+      cross.setAttribute("x1",X(i)); cross.setAttribute("x2",X(i)); cross.setAttribute("opacity","1"); dots.setAttribute("opacity","1");
+      [...dots.children].forEach((c,k)=>{ const v = series[k].values[i]; c.setAttribute("cx",X(i)); c.setAttribute("cy",Y(v===null?0:v)); c.setAttribute("fill",series[k].color); });
+      const rows = series.map(s=>({color:s.color,label:s.name,value:fmt(s.values[i]||0)}));
+      if(opts.tipExtra) rows.push(...opts.tipExtra(i));
+      showTip(ev, pt.long || pt.label, rows);
+    };
+    hit.addEventListener("pointerenter",on); hit.addEventListener("pointermove",on);
+    hit.addEventListener("pointerleave",()=>{ cross.setAttribute("opacity","0"); dots.setAttribute("opacity","0"); hideTip(); });
+  });
+}
+
+/* gegroepeerde verticale staven (2–4 series). points: [{label}], series: [{name,color,values}] */
+function gbars(host, points, series, opts){
+  opts = opts || {};
+  host.textContent = "";
+  if(!points.length || !series.some(s=>s.values.some(v=>v))){ empty(host, opts.emptyText || "Geen waarden in deze periode."); return; }
+  const fmt = opts.fmt || eur;
+  const W=chartWidth(host), left=Math.min(76, Math.round(W*0.11)), right=16, top=16, bottom=42, plotH=opts.height||(W<600?200:240), H=top+plotH+bottom, plotW=W-left-right;
+  let vals = []; series.forEach(s=>vals=vals.concat(s.values));
+  let max = Math.max(...vals, 0), min = Math.min(...vals, 0);
+  const ticks = niceTicks(min,max,5); min = ticks[0]; max = ticks[ticks.length-1];
+  const Y = v => top + plotH - ((v-min)/((max-min)||1))*plotH;
+  const svg = sv("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":opts.label||"Staafdiagram"},host);
+  ticks.forEach(t=>{ const y = Y(t); sv("line",{x1:left,y1:y,x2:left+plotW,y2:y,class:"gridline"},svg);
+    sv("text",{x:left-10,y:y+4,"text-anchor":"end",class:"tick",text:opts.tickFmt ? opts.tickFmt(t) : compact(t)},svg); });
+  sv("line",{x1:left,y1:Y(0),x2:left+plotW,y2:Y(0),class:"axisline"},svg);
+  const gw = plotW/points.length, inner = gw*0.72, gap = 2;
+  const bw = Math.min(24, (inner - gap*(series.length-1))/series.length);
+  const groupW = bw*series.length + gap*(series.length-1);
+  const step = Math.ceil(points.length/(W<600?7:14));
+  points.forEach((pt,i)=>{
+    const gx = left + i*gw + (gw-groupW)/2;
+    if(i%step===0 || i===points.length-1) sv("text",{x:left+i*gw+gw/2,y:top+plotH+20,"text-anchor":"middle",class:"tick",text:pt.label},svg);
+    const marks = [];
+    series.forEach((s,k)=>{
+      const v = s.values[i]||0, x = gx + k*(bw+gap), y0 = Y(0), y1 = Y(v);
+      const h = Math.abs(y1-y0), yTop = Math.min(y0,y1), rad = Math.min(4, bw/2, h);
+      if(h<0.5) return;
+      const d = v>=0 ? ["M",x,y0,"V",yTop+rad,"a",rad,rad,0,0,1,rad,-rad,"H",x+bw-rad,"a",rad,rad,0,0,1,rad,rad,"V",y0,"Z"].join(" ")
+                     : ["M",x,y0,"V",y0+h-rad,"a",rad,rad,0,0,0,rad,rad,"H",x+bw-rad,"a",rad,rad,0,0,0,rad,-rad,"V",y0,"Z"].join(" ");
+      marks.push(sv("path",{d,fill:s.color},svg));
+    });
+    const hit = sv("rect",{x:left+i*gw,y:top,width:gw,height:plotH,class:"hit"},svg);
+    hit.addEventListener("pointerenter",ev=>{ marks.forEach(m=>m.setAttribute("opacity","0.8")); showTip(ev, pt.long||pt.label, series.map(s=>({color:s.color,label:s.name,value:fmt(s.values[i]||0)}))); });
+    hit.addEventListener("pointermove",moveTip);
+    hit.addEventListener("pointerleave",()=>{ marks.forEach(m=>m.removeAttribute("opacity")); hideTip(); });
+  });
+}
+
+/* horizontaal gestapeld: rows = [{label, long?, values:[per serie], onClick?}], series = [{name,color}]; opts.pct stapelt op 100% */
+function hstack(host, rows, series, opts){
+  opts = opts || {};
+  host.textContent = "";
+  if(!rows.length || !rows.some(r=>r.values.some(v=>v))){ empty(host, opts.emptyText || "Niets te tonen in deze selectie."); return; }
+  const fmt = opts.fmt || eur;
+  const W = chartWidth(host), labelW = Math.min(opts.labelW || 200, Math.round(W*0.3)), rowH = 30, barH = 18, pad = 12, valW = opts.pct ? 12 : Math.min(Math.round(W*0.2), 90);
+  const H = pad*2 + rows.length*rowH + 22;
+  const left = labelW, plotW = W - left - valW;
+  const totals = rows.map(r => sum(r.values, v=>Math.max(0,v)));
+  const maxV = opts.pct ? 1 : Math.max(0, ...totals);
+  const ticks = opts.pct ? [0,0.25,0.5,0.75,1] : niceTicks(0, maxV, 4);
+  const hi = ticks[ticks.length-1] || 1;
+  const X = v => left + (v/hi)*plotW;
+  const svg = sv("svg",{viewBox:"0 0 "+W+" "+H,role:"img","aria-label":opts.label||"Gestapeld staafdiagram"},host);
+  ticks.forEach(t=>{ const x = X(t); sv("line",{x1:x,y1:pad,x2:x,y2:pad+rows.length*rowH,class:"gridline"},svg);
+    sv("text",{x:x,y:pad+rows.length*rowH+16,"text-anchor":"middle",class:"tick",text:opts.pct ? Math.round(t*100)+"%" : (opts.tickFmt ? opts.tickFmt(t) : compact(t))},svg); });
+  sv("line",{x1:X(0),y1:pad,x2:X(0),y2:pad+rows.length*rowH,class:"axisline"},svg);
+  rows.forEach((r,i)=>{
+    const y = pad + i*rowH + (rowH-barH)/2; const tot = totals[i] || 1; let acc = 0; const segs = [];
+    r.values.forEach((v,k)=>{ if(v<=0) return; const share = opts.pct ? v/tot : v; const x0 = X(acc), w = Math.max(0, X(acc+share)-x0); acc += share;
+      if(w<0.5) return; segs.push(sv("rect",{x:x0,y,width:w,height:barH,fill:series[k].color,rx:2},svg)); });
+    sv("text",{x:left-10,y:y+barH/2+4,"text-anchor":"end",class:"catlabel",text:trunc(r.label, Math.floor(labelW/6.4))},svg);
+    if(!opts.pct) sv("text",{x:X(totals[i])+8,y:y+barH/2+4,class:"dlabel",text:fmt(totals[i])},svg);
+    const hit = sv("rect",{x:0,y:pad+i*rowH,width:W,height:rowH,class:"hit"+(r.onClick?" click":"")},svg);
+    hit.addEventListener("pointerenter",ev=>{ segs.forEach(m=>m.setAttribute("opacity","0.8")); showTip(ev, r.long||r.label, series.map((s,k)=>({color:s.color,label:s.name,value:fmt(r.values[k]||0) + (opts.pct && totals[i] ? " (" + pct0((r.values[k]||0)/totals[i]) + ")" : "")})).concat([{label:"Totaal", value:fmt(totals[i])}])); });
+    hit.addEventListener("pointermove",moveTip);
+    hit.addEventListener("pointerleave",()=>{ segs.forEach(m=>m.removeAttribute("opacity")); hideTip(); });
+    if(r.onClick) hit.addEventListener("click", r.onClick);
+  });
+}
+function legend(parent, series, kind){
+  const ul = el("ul",{class:"legend"},parent);
+  series.forEach(s=>{ const li = el("li",null,ul); const k = el("span",{class:kind==="line"?"lk":"sw"},li); k.style.background = s.color; el("span",{text:s.name},li); });
+  return ul;
+}
+/* tabelweergave van een reeksendiagram */
+function seriesTable(host, points, series, fmt, opts){
+  const cols = [{label:(opts&&opts.first)||"Periode", val:r=>r.label, align:"l"}].concat(series.map((s,k)=>({label:s.name, val:r=>r.v[k], fmt: s.fmt || fmt, total:"sum"})));
+  if(opts && opts.total) cols.push({label:"Totaal", val:r=>r.v.reduce((a,b)=>a+b,0), fmt, total:"sum"});
+  table(host, cols, points.map((p,i)=>({label:p.long||p.label, v:series.map(s=>s.values[i]||0)})), {totals:true});
+}
+
+/* ===================================================================== Prijs & Marge Cockpit: tabbladen, signalen en details */
+const STORAGE_KEY = "pmcockpit";
+const unitPrice = l => l.qty ? l.amount / l.qty : null;
+const MBUCKETS = [["neg","Negatief",-Infinity,0],["b0","0 tot 20%",0,0.2],["b20","20 tot 40%",0.2,0.4],["b40","40 tot 60%",0.4,0.6],["b60","60 tot 80%",0.6,0.8],["b80","80% en meer",0.8,Infinity]];
+const NOCOST = "Zonder kostprijs";
+
+/* ------------------------------------------------------------------ rekenwerk */
+/* verkoopregels met kostprijs in de periode: marge per regel */
+function marginLines(range){ return salesLines(range).filter(l => l.costAmt!==null && l.qty > 0); }
+/* nettomarge: verkoop- én creditregels met kostprijs (retouren brengen de kostprijs ook terug) */
+function netMargin(range){ const ls = linesSel(range).filter(l => l.kind!=="O" && l.costAmt!==null); return {margin: sum(ls, l=>l.amount - l.costAmt), revenue: sum(ls, l=>l.amount)}; }
+/* verkoopregels onder kostprijs */
+function negativeLines(range){ return marginLines(range).filter(l => l.amount < l.costAmt - 0.005); }
+/* prijs- en kortingsbeeld: regels met lijstprijs */
+function listLines(range){ return salesLines(range).filter(l => l.listAmt!==null && l.qty > 0); }
+function discountStats(lines){ const la = sum(lines, l=>l.listAmt), am = sum(lines, l=>l.amount); return {listAmt: la, amount: am, discount: la - am, discountPct: la ? 1 - am/la : null, lines: lines.length}; }
+/* kostprijs berekend versus geboekt (grootboek type 111) per maand */
+function cogsReconcile(){
+  const ms = periodMonths(); const idx = {}; ms.forEach((m,i)=>idx[m]=i);
+  const calc = ms.map(()=>0), booked = ms.map(()=>0);
+  LINES.forEach(l => { const i = idx[l.m]; if(i===undefined || l.kind==="O" || l.costAmt===null || !lineOK(l)) return; calc[i] += l.costAmt; });
+  COGS.forEach(c => { const i = idx[c.m]; if(i!==undefined) booked[i] += c.amount; });
+  return {months: ms, calc, booked, hasBooked: COGS.length > 0, filtered: !!(state.channel || state.group || state.kind)};
+}
+/* prijsspreiding per artikel: verschillende gerealiseerde prijzen */
+function priceStats(lines){
+  const m = new Map();
+  lines.forEach(l => { const p = unitPrice(l); if(p===null || l.qty<=0) return; const o = m.get(l.item) || {key:l.item, name:itemName(l.item), prices:[], qty:0, amount:0, listAmt:0, amtWithList:0, orders:new Set(), cust:new Set()};
+    o.prices.push(p); o.qty += l.qty; o.amount += l.amount; if(l.listAmt!==null){ o.listAmt += l.listAmt; o.amtWithList += l.amount; } if(l.inv) o.orders.add(l.inv); if(l.cust) o.cust.add(l.cust); m.set(l.item,o); });
+  return [...m.values()].map(o => { const s = o.prices.slice().sort((a,b)=>a-b); const med = median(s); const distinct = uniq(s.map(p=>Math.round(p*100))).length;
+    return {...o, orders:o.orders.size, customers:o.cust.size, min:s[0], max:s[s.length-1], median:med, avg: o.qty ? o.amount/o.qty : null, spread: med ? (s[s.length-1]-s[0])/med : null, distinct,
+      list: itemList(o.key), cost: itemCost(o.key), discountPct: o.listAmt ? 1 - o.amtWithList/o.listAmt : null, marginPct: itemCost(o.key) && o.qty ? 1 - (o.qty*itemCost(o.key))/o.amount : null}; });
+}
+/* mandjes: paren van producten in dezelfde verwerkte factuur; dienst- en kostenregels tellen niet mee,
+   net als artikelen die in meer dan 35% van de orders zitten (die combineren met alles en zeggen niets) */
+const basketItems = o => uniq(o.lines.filter(l=>l.item && l.kind==="S" && l.qty>0 && !isServiceItem(l.item)).map(l=>l.item));
+function baskets(range){
+  const os = orders(range).filter(o=>o.processed);
+  const pairCount = new Map(); const itemOrders = {}; let n = 0, multi = 0, items = 0;
+  const sets = []; os.forEach(o => { const its = basketItems(o); if(!its.length) return; n++; items += its.length; its.forEach(i => itemOrders[i] = (itemOrders[i]||0)+1); if(its.length > 1) multi++; sets.push(its); });
+  const ubiquitous = new Set(Object.keys(itemOrders).filter(i => n >= 20 && itemOrders[i]/n > 0.35));
+  sets.forEach(its => { const s = its.filter(i=>!ubiquitous.has(i)).slice(0,25).sort(); if(s.length < 2) return;
+    for(let a=0; a<s.length; a++) for(let b=a+1; b<s.length; b++){ const k = s[a]+"|"+s[b]; pairCount.set(k, (pairCount.get(k)||0)+1); } });
+  const pairs = [...pairCount.entries()].map(([k,c]) => { const [a,b] = k.split("|"); const pa = itemOrders[a]/n, pb = itemOrders[b]/n; return {a, b, count:c, support: c/n, confAB: c/itemOrders[a], confBA: c/itemOrders[b], lift: (c/n)/(pa*pb)}; });
+  return {pairs, itemOrders, n, multi, itemsPerOrder: n ? items/n : null, ubiquitous:[...ubiquitous]};
+}
+function companions(pairs, item){ return pairs.filter(p => p.a===item || p.b===item).map(p => ({item: p.a===item ? p.b : p.a, count:p.count, conf: p.a===item ? p.confAB : p.confBA, lift:p.lift})).sort((x,y)=>y.count-x.count); }
+
+/* ------------------------------------------------------------------ signalen */
+function signals(){
+  const out = []; const b = basics(), pr = basics(prevRange());
+  if(b.coverage!==null && b.coverage < 0.7) out.push({tone:"warn", text:["Kostprijs bekend voor ", ["b", pct0(b.coverage) + " van de omzet"], "; marge is voor de rest onbekend"], tab:"marge"});
+  const neg = negativeLines(); if(neg.length) out.push({tone:"bad", text:[["b", pl(neg.length,"verkoopregel","verkoopregels")], " onder de kostprijs (" + eur(sum(neg, l=>l.amount - l.costAmt)) + " marge)"], tab:"marge"});
+  if(b.marginPct!==null && pr.marginPct!==null && b.marginPct < pr.marginPct - 0.03) out.push({tone:"bad", text:[["b", "Marge " + signed((b.marginPct - pr.marginPct)*100, v=>num1(v)+" pt")], " tegenover de vorige periode van gelijke lengte"], tab:"verloop"});
+  const ds = discountStats(listLines()); if(ds.discountPct!==null && ds.discountPct > 0.1) out.push({tone:"warn", text:[["b", pct(ds.discountPct) + " onder lijstprijs"], " verkocht (" + eur(ds.discount) + " korting in de periode)"], tab:"prijzen"});
+  const rc = cogsReconcile(); if(rc.hasBooked && !rc.filtered){ const c = sum(rc.calc), bk = sum(rc.booked); if(bk > 0 && Math.abs(c - bk)/bk > 0.1) out.push({tone:"warn", text:[["b", "Berekende kostprijs wijkt " + pct0(c/bk - 1) + " af"], " van de geboekte kostprijs verkopen"], tab:"marge"}); }
+  const bk = baskets(); if(bk.n >= 50 && bk.multi/bk.n < 0.25) out.push({tone:"warn", text:[["b", pct0(1 - bk.multi/bk.n) + " van de orders"], " bevat één artikel; kansen voor bundels en cross-sell"], tab:"mandjes"});
+  if(!out.length) out.push({tone:"good", text:["Geen signalen op ", ["b", fmtDate(SNAP)]], tab:null});
+  return out;
+}
+
+/* ------------------------------------------------------------------ MARGE */
+function renderMarge(host){
+  host.textContent = "";
+  const b = basics(), pr = basics(prevRange()), pv = prevRange();
+  const nm = netMargin(); const neg = negativeLines();
+  const vs = (cur, prev, f) => (prev!==null && prev!==undefined && isFinite(prev)) ? f(cur, prev) + " t.o.v. " + fmtMonth(pv[0]) + " t/m " + fmtMonth(pv[1]) : "geen vergelijking";
+  if(NOTES.costThin){ const n = el("div",{class:"note"},host); el("b",{text:"Beperkte kostprijsdekking. "},n); n.appendChild(document.createTextNode(NOTES.costThin + " Vul de kostprijzen op de artikelkaart in Exact aan; de cockpit rekent ermee zodra ze er zijn.")); }
+  const k = el("div",{class:"kpis"},host);
+  tile(k, "Brutomarge (indicatief)", eur(b.margin), vs(b.margin, pr.margin, (c,p)=> p ? signed(c/p-1, pct0) : "–") + " · na retouren " + eur(nm.margin), {hero:true, tone: pr.margin && b.margin < pr.margin*0.9 ? "bad" : ""});
+  tile(k, "Margepercentage", pct(b.marginPct), vs(b.marginPct, pr.marginPct, (c,p)=> signed((c-p)*100, v=>num1(v)+" pt")) + (nm.revenue ? " · na retouren " + pct(nm.margin/nm.revenue) : ""), {tone: b.marginPct!==null && pr.marginPct!==null && b.marginPct < pr.marginPct - 0.03 ? "bad" : ""});
+  tile(k, "Omzet met kostprijs", eur(b.revWithCost), "van " + eur(b.gross) + " bruto-omzet · dekking " + pct0(b.coverage), {tone: b.coverage!==null && b.coverage < 0.7 ? "warn" : (b.coverage!==null ? "good" : "")});
+  tile(k, "Kostprijs verkopen", eur(b.cost), "aantal maal kostprijs van het artikel (gemiddeld, anders standaard)");
+  tile(k, "Onder kostprijs", pl(neg.length,"regel","regels"), neg.length ? eur(sum(neg, l=>l.amount - l.costAmt)) + " negatieve marge" : "geen verkoopregels onder de kostprijs", {tone: neg.length ? "bad" : "good"});
+  const it = byItem().filter(r=>r.gross>0); const noCost = it.filter(r=>!itemCost(r.key));
+  tile(k, "Artikelen zonder kostprijs", int(noCost.length), "van " + pl(it.length,"verkocht artikel","verkochte artikelen") + " · " + eur(sum(noCost, r=>r.gross)) + " omzet", {tone: noCost.length ? "warn" : "good"});
+
+  const g = el("div",{class:"grid"},host);
+  chartCard(g, {id:"m-trend", title:"Marge per maand", wide:true, segs:[{key:"m", options:[["pct","Margepercentage"],["abs","Omzet en kostprijs"],["net","Marge na retouren"]], def:"pct", label:"Maatstaf"}]}, (chart, tbl, sel, c) => {
+    const m = monthly();
+    if(sel.m==="abs"){
+      const series = [{name:"Omzet met kostprijs", color:C("--s1"), values:m.revWithCost},{name:"Kostprijs", color:C("--s4"), values:m.cost},{name:"Brutomarge", color:C("--s3"), values:m.revWithCost.map((v,i)=>v-m.cost[i])}];
+      c.setCap("Omzet van verkoopregels met een bekende kostprijs, de kostprijs zelf en het verschil, per maand.");
+      gbars(chart, m.pts, series, {}); legend(chart, series, "bar"); seriesTable(tbl, m.pts, series, eur, {total:true}); return;
+    }
+    if(sel.m==="net"){
+      const idx = {}; m.months.forEach((x,i)=>idx[x]=i); const marg = m.months.map(()=>0), rev = m.months.map(()=>0);
+      linesSel().forEach(l => { const i = idx[l.m]; if(i===undefined || l.kind==="O" || l.costAmt===null) return; marg[i] += l.amount - l.costAmt; rev[i] += l.amount; });
+      const series = [{name:"Marge na retouren", color:C("--s3"), values:marg.map((v,i)=> rev[i] ? v/rev[i]*100 : null)}];
+      c.setCap("Marge in procenten van de omzet, met de creditnota's meegeteld: een retour brengt omzet én kostprijs terug.");
+      lineChart(chart, m.pts, series, {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%"}); seriesTable(tbl, m.pts, [{name:"Marge na retouren", values:marg},{name:"Omzet (met kostprijs, na retouren)", values:rev}], eur); return;
+    }
+    const pctS = m.revWithCost.map((v,i)=> v ? (v-m.cost[i])/v*100 : null);
+    const series = [{name:"Margepercentage", color:C("--s1"), values:pctS}];
+    c.setCap("Brutomarge in procenten van de omzet met bekende kostprijs, per maand, " + periodLabel() + ".");
+    lineChart(chart, m.pts, series, {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%"}); seriesTable(tbl, m.pts, [{name:"Margepercentage", values:pctS}], v=>num1(v)+"%");
+  });
+
+  chartCard(g, {id:"m-dim", title:"Marge per artikelgroep, kanaal en klanttype", segs:[{key:"d", options:[["group","Artikelgroep"],["channel","Kanaal"],["kind","Klanttype"],["country","Land"]], def:"group", label:"Dimensie"}]}, (chart, tbl, sel, c) => {
+    const rows = (sel.d==="group" ? byGroup() : sel.d==="channel" ? byChannel() : sel.d==="country" ? byCountry() : groupLines(linesSel().filter(l=>l.kind!=="O"), l=>l.custKind)).filter(r=>r.revWithCost>0).sort((a,b)=>b.margin-a.margin);
+    c.setCap("Brutomarge per " + {group:"artikelgroep",channel:"kanaal",kind:"klanttype",country:"land"}[sel.d] + ": bedrag in de balk, percentage ernaast. Alleen omzet met bekende kostprijs telt mee.");
+    hbars(chart, rows.slice(0,12).map(r=>({label:r.name, value:r.margin, extra: pct(r.marginPct) + " van " + eur(r.revWithCost), color: sel.d==="channel" ? channelColor(r.key) : null, onClick: sel.d==="channel" ? ()=>openDetail("channel", r.key) : (sel.d==="group" ? ()=>openDetail("group", r.key) : null)})), {measure:"Brutomarge"});
+    table(tbl, [{label:{group:"Artikelgroep",channel:"Kanaal",kind:"Klanttype",country:"Land"}[sel.d], key:"name", align:"l"},{label:"Omzet", key:"gross", fmt:eur, total:"sum"},{label:"Met kostprijs", key:"revWithCost", fmt:eur, total:"sum"},{label:"Kostprijs", key:"cost", fmt:eur, total:"sum"},{label:"Marge", key:"margin", fmt:eur, total:"sum"},{label:"Marge %", key:"marginPct", fmt:pct},{label:"Dekking", val:r=>r.gross?r.revWithCost/r.gross:null, fmt:pct0}], rows, {totals:true});
+  });
+
+  chartCard(g, {id:"m-hist", title:"Verdeling van de marge"}, (chart, tbl, sel, c) => {
+    const ls = marginLines(); const rows = MBUCKETS.map(([key,label,lo,hi]) => ({key, label, revenue:0, lines:0, margin:0}));
+    ls.forEach(l => { const mp = (l.amount - l.costAmt)/l.amount; const r = rows.find(x => { const bk = MBUCKETS.find(m=>m[0]===x.key); return mp >= bk[2] && mp < bk[3]; }) || rows[rows.length-1]; r.revenue += l.amount; r.lines++; r.margin += l.amount - l.costAmt; });
+    const total = sum(rows, r=>r.revenue);
+    c.setCap("Omzet per margeklasse van de verkoopregel. Veel omzet links in de verdeling betekent dat de marge van een beperkt aantal producten of afspraken komt.");
+    hbars(chart, rows.map(r=>({label:r.label, value:r.revenue, extra: total ? pct(r.revenue/total) + " · " + pl(r.lines,"regel","regels") : null, color: r.key==="neg" ? C("--bad") : null})), {measure:"Omzet"});
+    table(tbl, [{label:"Margeklasse", key:"label", align:"l"},{label:"Regels", key:"lines", fmt:int, total:"sum"},{label:"Omzet", key:"revenue", fmt:eur, total:"sum"},{label:"Aandeel", val:r=>total?r.revenue/total:0, fmt:pct},{label:"Marge", key:"margin", fmt:eur, total:"sum"}], rows, {totals:true});
+  });
+
+  chartCard(g, {id:"m-top", title:"Artikelen op marge", segs:[{key:"m", options:[["margin","Meeste marge"],["low","Laagste marge %"],["nocost","Zonder kostprijs"]], def:"margin", label:"Selectie"}]}, (chart, tbl, sel, c) => {
+    let rows;
+    if(sel.m==="nocost"){ rows = noCost.sort((a,b)=>b.gross-a.gross); c.setCap("Verkochte artikelen zonder kostprijs in de stamgegevens, op omzet. Vul de kostprijs in Exact aan om hun marge te zien.");
+      hbars(chart, rows.slice(0,12).map(r=>({label:r.name, value:r.gross, extra:int(r.qty)+" st", onClick:()=>openDetail("item", r.key)})), {measure:"Omzet", emptyText:"Alle verkochte artikelen hebben een kostprijs."});
+      table(tbl, [{label:"Artikel", key:"name", align:"l"},{label:"Stuks", key:"qty", fmt:int, total:"sum"},{label:"Omzet", key:"gross", fmt:eur, total:"sum"}], rows, {id:"m-top-nocost", totals:true, limit:20, onRow: r => () => openDetail("item", r.key)}); return; }
+    rows = it.filter(r=>r.revWithCost>0);
+    if(sel.m==="low"){ rows = rows.filter(r=>r.gross >= 100).sort((a,b)=>a.marginPct-b.marginPct); c.setCap("Artikelen met de laagste marge in procenten (minimaal € 100 omzet). Klik voor het artikeldetail.");
+      hbars(chart, rows.slice(0,12).map(r=>({label:r.name, value:r.marginPct*100, extra: eur(r.margin) + " op " + eur(r.revWithCost), onClick:()=>openDetail("item", r.key), color: r.marginPct<0 ? C("--bad") : null})), {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%", measure:"Marge %"}); }
+    else { rows = rows.sort((a,b)=>b.margin-a.margin); c.setCap("Artikelen die de meeste brutomarge opleveren in " + periodLabel() + ". Klik voor het artikeldetail.");
+      hbars(chart, rows.slice(0,12).map(r=>({label:r.name, value:r.margin, extra: pct(r.marginPct), onClick:()=>openDetail("item", r.key)})), {measure:"Brutomarge"}); }
+    table(tbl, [{label:"Artikel", key:"name", align:"l", render:(td,r)=>{ td.textContent = r.name; el("span",{class:"sub",text:(r.key ? r.key + " · " : "") + itemGroupName(r.key)},td); }},{label:"Stuks", key:"qty", fmt:int, total:"sum"},{label:"Omzet", key:"revWithCost", fmt:eur, total:"sum"},{label:"Kostprijs", key:"cost", fmt:eur, total:"sum"},{label:"Marge", key:"margin", fmt:eur, total:"sum"},{label:"Marge %", key:"marginPct", fmt:pct}], rows, {id:"m-top-"+sel.m, totals:true, limit:20, onRow: r => () => openDetail("item", r.key)});
+  });
+
+  chartCard(g, {id:"m-klant", title:"Klanten op marge", segs:[{key:"m", options:[["margin","Meeste marge"],["low","Laagste marge %"]], def:"margin", label:"Selectie"}]}, (chart, tbl, sel, c) => {
+    let rows = byCustomer().filter(r=>r.revWithCost>0);
+    if(sel.m==="low"){ rows = rows.filter(r=>r.revWithCost >= 250).sort((a,b)=>a.marginPct-b.marginPct); c.setCap("Klanten met de laagste marge in procenten (minimaal € 250 omzet met kostprijs). Vaak een te ruime klantkorting. Klik voor het klantdetail.");
+      hbars(chart, rows.slice(0,12).map(r=>({label:r.name, value:r.marginPct*100, extra: eur(r.margin) + " op " + eur(r.revWithCost) + (r.discountPct!==null ? " · korting " + pct(r.discountPct) : ""), onClick:()=>openDetail("customer", r.key), color: r.marginPct<0 ? C("--bad") : null})), {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%", measure:"Marge %"}); }
+    else { rows = rows.sort((a,b)=>b.margin-a.margin); c.setCap("Klanten die de meeste brutomarge opleveren in " + periodLabel() + ". Klik voor het klantdetail.");
+      hbars(chart, rows.slice(0,12).map(r=>({label:r.name, value:r.margin, extra: pct(r.marginPct), onClick:()=>openDetail("customer", r.key)})), {measure:"Brutomarge"}); }
+    table(tbl, [{label:"Klant", key:"name", align:"l", render:(td,r)=>{ td.textContent = r.name; el("span",{class:"sub",text:acctKind(r.key)},td); }},{label:"Orders", key:"orders", fmt:int, total:"sum"},{label:"Omzet", key:"revWithCost", fmt:eur, total:"sum"},{label:"Marge", key:"margin", fmt:eur, total:"sum"},{label:"Marge %", key:"marginPct", fmt:pct},{label:"Korting %", key:"discountPct", fmt:pct}], rows, {id:"m-klant-"+sel.m, totals:true, limit:20, onRow: r => () => openDetail("customer", r.key)});
+  });
+
+  const rc = cogsReconcile();
+  const ac = card(g, {id:"m-aansluiting", title:"Aansluiting met de geboekte kostprijs", wide:true});
+  if(!rc.hasBooked){ ac.setCap("In deze administratie worden geen kostprijsboekingen (rekeningtype 111) gevonden. Dat is normaal bij een Facturen-abonnement zonder voorraad: de marge hier is dan volledig berekend uit de kostprijs op de artikelkaart."); empty(ac.body, "Geen kostprijs verkopen in het grootboek."); }
+  else {
+    ac.setCap("Berekende kostprijs (aantal maal kostprijs van het artikel, verkoop en retouren) tegenover de kostprijs verkopen die Exact op rekeningtype 111 boekt. Een structureel verschil wijst op verouderde kostprijzen op de artikelkaart of op handmatige boekingen." + (rc.filtered ? " Let op: de geboekte kostprijs kent geen kanaal, artikelgroep of klanttype; met een filter is de vergelijking niet zuiver." : ""));
+    const rows = rc.months.map((m,i)=>({m, calc:rc.calc[i], booked:rc.booked[i], diff: rc.calc[i]-rc.booked[i]}));
+    table(el("div",{class:"scroller"},ac.body), [{label:"Maand", key:"m", fmt:fmtMonthLong, align:"l"},{label:"Berekend", key:"calc", fmt:eur, total:"sum"},{label:"Geboekt (111)", key:"booked", fmt:eur, total:"sum"},{label:"Verschil", key:"diff", fmt:v=>signed(v,eur), total:"sum", render:(td,r)=>{ td.textContent = signed(r.diff, eur); if(r.booked && Math.abs(r.diff)/r.booked > 0.1) td.style.color = C("--bad"); }},{label:"Verschil %", val:r=>r.booked?r.diff/r.booked:null, fmt:v=>v===null?"–":signed(v,pct0)}], rows, {totals:true});
+  }
+
+  const nc = card(g, {id:"m-neg", title:"Verkoopregels onder de kostprijs", wide:true});
+  nc.setCap("Regels waarvan de gerealiseerde prijs onder de kostprijs van het artikel ligt, " + periodLabel() + ". Meestal een te hoge korting, een verouderde kostprijs of een bewuste actie. Klik voor het artikeldetail.");
+  table(el("div",{class:"scroller"},nc.body), [{label:"Datum", key:"date", fmt:fmtDate, align:"l"},{label:"Factuur", key:"inv", fmt:v=>String(v), align:"l"},{label:"Klant", val:l=>acctName(l.cust), align:"l"},{label:"Kanaal", key:"channel", align:"l"},{label:"Artikel", val:l=>itemName(l.item), align:"l"},{label:"Stuks", key:"qty", fmt:num},{label:"Prijs", val:unitPrice, fmt:eur2},{label:"Kostprijs", key:"cost", fmt:eur2},{label:"Lijstprijs", val:l=>l.list||null, fmt:v=>v?eur2(v):"–"},{label:"Marge", val:l=>l.amount-l.costAmt, fmt:eur, total:"sum"}], neg.sort((a,b)=>(a.amount-a.costAmt)-(b.amount-b.costAmt)), {id:"m-neg", totals:true, limit:20, onRow: l => () => openDetail("item", l.item), emptyText:"Geen verkoopregels onder de kostprijs."});
+}
+
+/* ------------------------------------------------------------------ PRIJZEN & KORTING */
+function renderPrijzen(host){
+  host.textContent = "";
+  const ll = listLines(); const ds = discountStats(ll); const b = basics();
+  const pds = discountStats(listLines(prevRange()));
+  const ps = priceStats(salesLines()); const withList = ps.filter(r=>r.list>0);
+  const under = withList.filter(r => r.avg !== null && r.avg < r.list * 0.995); const over = withList.filter(r => r.avg !== null && r.avg > r.list * 1.005);
+  const k = el("div",{class:"kpis"},host);
+  tile(k, "Korting op lijstprijs", pct(ds.discountPct), eur(ds.discount) + " minder dan de lijstwaarde " + eur(ds.listAmt) + (pds.discountPct!==null ? " · vorige periode " + pct(pds.discountPct) : ""), {hero:true, tone: ds.discountPct > 0.1 ? "warn" : ""});
+  tile(k, "Lijstprijs bekend", pct0(b.gross ? ds.amount/b.gross : null), "van de bruto-omzet heeft een lijstprijs op de artikelkaart", {tone: b.gross && ds.amount/b.gross < 0.7 ? "warn" : ""});
+  tile(k, "Onder lijstprijs", int(under.length), "van " + pl(withList.length,"artikel","artikelen") + " met lijstprijs · " + eur(sum(under, r=>r.listAmt - r.amtWithList)) + " korting");
+  tile(k, "Boven lijstprijs", int(over.length), over.length ? eur(sum(over, r=>r.amtWithList - r.listAmt)) + " meer dan de lijstwaarde" : "geen artikelen boven lijstprijs");
+  const spread = ps.filter(r=>r.orders>=5 && r.spread!==null); const medSpread = median(spread.map(r=>r.spread));
+  tile(k, "Prijsspreiding", medSpread===null ? "–" : pct0(medSpread), "mediane afstand tussen laagste en hoogste prijs per artikel (5+ orders)", {tone: medSpread > 0.3 ? "warn" : ""});
+  const b2b = discountStats(ll.filter(l=>l.custKind==="B2B")), b2c = discountStats(ll.filter(l=>l.custKind==="B2C"));
+  tile(k, "Korting B2B / B2C", pct(b2b.discountPct) + " / " + pct(b2c.discountPct), eur(b2b.discount) + " zakelijk · " + eur(b2c.discount) + " consumenten");
+
+  const g = el("div",{class:"grid"},host);
+  chartCard(g, {id:"p-trend", title:"Gerealiseerde prijs tegenover de lijstprijs", wide:true, segs:[{key:"d", options:[["channel","Per kanaal"],["kind","Per klanttype"],["group","Per artikelgroep"]], def:"channel", label:"Uitsplitsing"}]}, (chart, tbl, sel, c) => {
+    const m = monthly(); const idx = {}; m.months.forEach((x,i)=>idx[x]=i);
+    const keyF = sel.d==="channel" ? (l=>l.channel) : sel.d==="kind" ? (l=>l.custKind) : (l=>l.group);
+    const tot = {}; ll.forEach(l => tot[keyF(l)] = (tot[keyF(l)]||0) + l.listAmt);
+    const keys = Object.keys(tot).sort((a,b)=>tot[b]-tot[a]).slice(0, MAXCAT);
+    const la = keys.map(()=>m.months.map(()=>0)), am = keys.map(()=>m.months.map(()=>0));
+    ll.forEach(l => { const ki = keys.indexOf(keyF(l)), i = idx[l.m]; if(ki<0 || i===undefined) return; la[ki][i] += l.listAmt; am[ki][i] += l.amount; });
+    const series = keys.map((kk,ki) => ({name: sel.d==="group" ? (GROUPNAME[kk]||"Zonder artikelgroep") : kk, color: sel.d==="channel" ? channelColor(kk) : C(SLOTS[ki]), values: m.months.map((_,i)=> la[ki][i] ? am[ki][i]/la[ki][i]*100 : null)}));
+    c.setCap("Gerealiseerde prijs als percentage van de lijstprijs per maand (100% = verkocht tegen lijstprijs). Alleen regels met een lijstprijs op de artikelkaart tellen mee.");
+    lineChart(chart, m.pts, series, {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%", area:false}); legend(chart, series, "line");
+    seriesTable(tbl, m.pts, series, v=>num1(v)+"%");
+  });
+
+  chartCard(g, {id:"p-dim", title:"Korting per kanaal, klanttype en artikelgroep", segs:[{key:"d", options:[["channel","Kanaal"],["kind","Klanttype"],["group","Artikelgroep"]], def:"channel", label:"Dimensie"}]}, (chart, tbl, sel, c) => {
+    const rows = (sel.d==="channel" ? byChannel() : sel.d==="group" ? byGroup() : groupLines(salesLines(), l=>l.custKind)).filter(r=>r.listAmt>0).sort((a,b)=>b.discount-a.discount);
+    c.setCap("Korting in euro's (balk) en in procenten van de lijstwaarde per " + {channel:"kanaal",kind:"klanttype",group:"artikelgroep"}[sel.d] + ".");
+    hbars(chart, rows.slice(0,12).map(r=>({label:r.name, value:r.discount, extra: pct(r.discountPct), color: sel.d==="channel" ? channelColor(r.key) : null, onClick: sel.d==="channel" ? ()=>openDetail("channel", r.key) : (sel.d==="group" ? ()=>openDetail("group", r.key) : null)})), {measure:"Korting"});
+    table(tbl, [{label:{channel:"Kanaal",kind:"Klanttype",group:"Artikelgroep"}[sel.d], key:"name", align:"l"},{label:"Lijstwaarde", key:"listAmt", fmt:eur, total:"sum"},{label:"Gerealiseerd", key:"amtWithList", fmt:eur, total:"sum"},{label:"Korting", key:"discount", fmt:eur, total:"sum"},{label:"Korting %", key:"discountPct", fmt:pct},{label:"Marge %", key:"marginPct", fmt:pct}], rows, {totals:true});
+  });
+
+  chartCard(g, {id:"p-klant", title:"Klanten met de meeste korting"}, (chart, tbl, sel, c) => {
+    const rows = byCustomer().filter(r=>r.listAmt>0 && r.discount>0).sort((a,b)=>b.discount-a.discount);
+    c.setCap("Korting in euro's per klant, " + periodLabel() + ". Bij B2B is dit meestal de afgesproken klantkorting; controleer of de marge dat toelaat. Klik voor het klantdetail.");
+    hbars(chart, rows.slice(0,12).map(r=>({label:r.name, value:r.discount, extra: pct(r.discountPct) + (r.marginPct!==null ? " · marge " + pct(r.marginPct) : ""), onClick:()=>openDetail("customer", r.key)})), {measure:"Korting"});
+    table(tbl, [{label:"Klant", key:"name", align:"l", render:(td,r)=>{ td.textContent = r.name; el("span",{class:"sub",text:acctKind(r.key)},td); }},{label:"Omzet", key:"gross", fmt:eur, total:"sum"},{label:"Lijstwaarde", key:"listAmt", fmt:eur, total:"sum"},{label:"Korting", key:"discount", fmt:eur, total:"sum"},{label:"Korting %", key:"discountPct", fmt:pct},{label:"Marge %", key:"marginPct", fmt:pct}], rows, {id:"p-klant", totals:true, limit:20, onRow: r => () => openDetail("customer", r.key)});
+  });
+
+  const pc = card(g, {id:"p-art", title:"Prijsrealisatie per artikel", wide:true});
+  pc.setCap("Per artikel de lijstprijs, de gemiddelde en de laagste en hoogste gerealiseerde prijs in " + periodLabel() + ". Spreiding is de afstand tussen laagste en hoogste prijs ten opzichte van de mediaan; een grote spreiding betekent dat hetzelfde artikel voor heel verschillende prijzen de deur uitgaat. Klik voor het artikeldetail.");
+  table(el("div",{class:"scroller"},pc.body), [{label:"Artikel", key:"name", align:"l", render:(td,r)=>{ td.textContent = r.name; el("span",{class:"sub",text:(r.key ? r.key + " · " : "") + itemGroupName(r.key)},td); }},{label:"Stuks", key:"qty", fmt:int, total:"sum"},{label:"Omzet", key:"amount", fmt:eur, total:"sum"},{label:"Lijstprijs", key:"list", fmt:v=>v?eur2(v):"–"},{label:"Gem. prijs", key:"avg", fmt:v=>v===null?"–":eur2(v)},{label:"Korting", key:"discountPct", fmt:v=>v===null?"–":pct(v), render:(td,r)=>{ td.textContent = r.discountPct===null?"–":pct(r.discountPct); if(r.discountPct!==null && r.discountPct>0.15) td.style.color = C("--bad"); }},{label:"Laagste", key:"min", fmt:eur2},{label:"Hoogste", key:"max", fmt:eur2},{label:"Spreiding", key:"spread", fmt:v=>v===null?"–":pct0(v)},{label:"Prijzen", key:"distinct", fmt:int},{label:"Marge %", key:"marginPct", fmt:v=>v===null?"–":pct(v)}], ps.sort((a,b)=>b.amount-a.amount), {id:"p-art", sort:{col:2, dir:"desc"}, totals:true, limit:25, onRow: r => () => openDetail("item", r.key)});
+
+  const sc = card(g, {id:"p-spread", title:"Grootste prijsspreiding"});
+  sc.setCap("Artikelen met 5 of meer orders waarvan de prijs het meest uiteenloopt. Vaak het gevolg van kanaalverschillen, acties of handmatige prijsaanpassingen.");
+  table(el("div",{class:"scroller"},sc.body), [{label:"Artikel", key:"name", align:"l"},{label:"Laagste", key:"min", fmt:eur2},{label:"Mediaan", key:"median", fmt:eur2},{label:"Hoogste", key:"max", fmt:eur2},{label:"Spreiding", key:"spread", fmt:pct0}], spread.sort((a,b)=>b.spread-a.spread).slice(0,15), {id:"p-spread", onRow: r => () => openDetail("item", r.key), emptyText:"Te weinig orders per artikel voor een spreidingsbeeld."});
+
+  const dc = card(g, {id:"p-kort-hist", title:"Verdeling van de korting"});
+  const buckets = [["0%",0,0.005],["tot 5%",0.005,0.05],["5 tot 10%",0.05,0.1],["10 tot 20%",0.1,0.2],["20 tot 30%",0.2,0.3],["30% en meer",0.3,Infinity],["boven lijstprijs",-Infinity,0]];
+  const rows = buckets.map(([label,lo,hi])=>({label, amount:0, lines:0}));
+  ll.forEach(l => { const d = 1 - l.amount/l.listAmt; const i = buckets.findIndex(([_,lo,hi]) => d >= lo && d < hi); const r = rows[i<0 ? 0 : i]; r.amount += l.amount; r.lines++; });
+  const totL = sum(rows, r=>r.amount);
+  dc.setCap("Omzet per kortingsklasse van de verkoopregel, " + periodLabel() + ".");
+  hbars(el("div",null,dc.body), rows.map(r=>({label:r.label, value:r.amount, extra: totL ? pct(r.amount/totL) + " · " + pl(r.lines,"regel","regels") : null})), {measure:"Omzet", emptyText:"Geen regels met een lijstprijs."});
+}
+
+/* ------------------------------------------------------------------ MANDJES */
+function renderMandjes(host){
+  host.textContent = "";
+  const bk = baskets(); const os = orders().filter(o=>o.processed);
+  const pairs = bk.pairs.filter(p=>p.count>=2).sort((a,b)=>b.count-a.count);
+  const k = el("div",{class:"kpis"},host);
+  tile(k, "Orders met meer dan één artikel", bk.n ? pct0(bk.multi/bk.n) : "–", int(bk.multi) + " van " + pl(bk.n,"order","orders") + " met artikelregels", {hero:true, tone: bk.n>=50 && bk.multi/bk.n < 0.25 ? "warn" : ""});
+  tile(k, "Artikelen per order", bk.itemsPerOrder===null ? "–" : num1(bk.itemsPerOrder), "verschillende producten, gemiddeld; verzend- en servicekosten tellen niet mee");
+  tile(k, "Gemiddeld mandje", os.length ? eur2(sum(os, o=>o.selAmount)/os.length) : "–", "bruto-omzet per verwerkte order");
+  tile(k, "Combinaties gezien", int(pairs.length), "artikelparen die 2 keer of vaker samen besteld zijn");
+  if(pairs.length){ const t = pairs[0]; tile(k, "Sterkste combinatie", int(t.count) + "×", itemName(t.a) + " + " + itemName(t.b) + " · lift " + num1(t.lift)); }
+  if(bk.n && bk.n < 50){ const n = el("div",{class:"note"},host); el("b",{text:"Weinig orders. "},n); n.appendChild(document.createTextNode("Met minder dan 50 orders in de periode zijn combinaties toeval; kies een langere periode.")); }
+
+  const g = el("div",{class:"grid"},host);
+  const pc = card(g, {id:"b-paren", title:"Vaakst samen besteld", wide:true});
+  pc.setCap("Artikelparen in dezelfde factuur, " + periodLabel() + ". Support is het deel van alle orders met beide artikelen; A→B is het deel van de orders met A waarin ook B zit; lift boven 1 betekent dat de combinatie vaker voorkomt dan bij toeval. Verzend- en servicekosten tellen niet mee" + (bk.ubiquitous.length ? ", net als " + bk.ubiquitous.map(itemName).join(", ") + " (zit in meer dan een derde van de orders)" : "") + ". Klik voor het detail van artikel A.");
+  table(el("div",{class:"scroller"},pc.body), [{label:"Artikel A", val:p=>itemName(p.a), align:"l"},{label:"Artikel B", val:p=>itemName(p.b), align:"l"},{label:"Samen", key:"count", fmt:int},{label:"Support", key:"support", fmt:pct},{label:"A→B", key:"confAB", fmt:pct0},{label:"B→A", key:"confBA", fmt:pct0},{label:"Lift", key:"lift", fmt:num1, render:(td,p)=>{ td.textContent = num1(p.lift); if(p.lift>=2) td.style.color = C("--good"); }}], pairs, {id:"b-paren", totals:false, limit:20, onRow: p => () => openDetail("item", p.a), emptyText:"Geen orders met meer dan één artikel in deze selectie."});
+
+  const cc = card(g, {id:"b-cross", title:"Cross-sell per topartikel", wide:true});
+  cc.setCap("Voor de meest bestelde artikelen: welke drie artikelen zitten het vaakst in dezelfde order, met het percentage van de orders van het topartikel. Bruikbaar voor bundels, 'vaak samen gekocht' op de productpagina en kassakoopjes.");
+  const topItems = Object.keys(bk.itemOrders).sort((a,b)=>bk.itemOrders[b]-bk.itemOrders[a]).slice(0,12);
+  const alone = {}; os.forEach(o => { const its = basketItems(o); if(its.length===1) alone[its[0]] = (alone[its[0]]||0)+1; });
+  const crossRows = topItems.map(it => { const cs = companions(bk.pairs, it).slice(0,3); return {item:it, name:itemName(it), orders:bk.itemOrders[it], alone: alone[it]||0, cs}; });
+  table(el("div",{class:"scroller"},cc.body), [{label:"Artikel", key:"name", align:"l"},{label:"Orders", key:"orders", fmt:int},{label:"Alleen besteld", val:r=>r.orders?r.alone/r.orders:0, fmt:pct0},{label:"Vaak samen met", val:r=>r.cs.map(c=>itemName(c.item) + " (" + pct0(c.conf) + ")").join(" · ") || "–", align:"l"}], crossRows, {id:"b-cross", onRow: r => () => openDetail("item", r.item), emptyText:"Geen orders met artikelregels."});
+
+  chartCard(g, {id:"b-ipo", title:"Artikelen per order"}, (chart, tbl, sel, c) => {
+    const labels = ["1","2","3","4","5 of meer"]; const cnt = labels.map(()=>0), rev = labels.map(()=>0);
+    os.forEach(o => { const n = basketItems(o).length; if(!n) return; const i = Math.min(n,5)-1; cnt[i]++; rev[i] += o.selAmount; });
+    const tot = sum(cnt);
+    c.setCap("Verdeling van het aantal verschillende artikelen per order, met de omzet per klasse.");
+    hbars(chart, labels.map((l,i)=>({label:l + (i?" artikelen":" artikel"), value:cnt[i], extra: tot ? pct(cnt[i]/tot) + " · " + eur(rev[i]) : null})), {fmt:int, tickFmt:int, measure:"Orders"});
+    table(tbl, [{label:"Artikelen per order", val:r=>r.l, align:"l"},{label:"Orders", val:r=>r.n, fmt:int, total:"sum"},{label:"Aandeel", val:r=>tot?r.n/tot:0, fmt:pct},{label:"Omzet", val:r=>r.r, fmt:eur, total:"sum"},{label:"Gem. order", val:r=>r.n?r.r/r.n:0, fmt:eur2}], labels.map((l,i)=>({l, n:cnt[i], r:rev[i]})), {totals:true});
+  });
+
+  chartCard(g, {id:"b-maand", title:"Mandje per maand", segs:[{key:"m", options:[["aov","Gemiddeld mandje"],["ipo","Artikelen per order"]], def:"aov", label:"Maatstaf"}]}, (chart, tbl, sel, c) => {
+    const m = monthly(); const idx = {}; m.months.forEach((x,i)=>idx[x]=i); const n = m.months.map(()=>0), amt = m.months.map(()=>0), its = m.months.map(()=>0);
+    os.forEach(o => { const i = idx[o.m]; if(i===undefined) return; n[i]++; amt[i] += o.selAmount; its[i] += basketItems(o).length; });
+    const series = sel.m==="aov" ? [{name:"Gemiddeld mandje", color:C("--s1"), values:n.map((v,i)=> v ? amt[i]/v : null)}] : [{name:"Artikelen per order", color:C("--s1"), values:n.map((v,i)=> v ? its[i]/v : null)}];
+    c.setCap(sel.m==="aov" ? "Bruto-omzet per verwerkte order per maand." : "Gemiddeld aantal verschillende artikelen per order per maand.");
+    lineChart(chart, m.pts, series, {fmt: sel.m==="aov" ? eur2 : num1, tickFmt: sel.m==="aov" ? compact : num1}); seriesTable(tbl, m.pts, series, sel.m==="aov" ? eur2 : num1);
+  });
+
+  chartCard(g, {id:"b-groep", title:"Artikelgroepen die samen gaan"}, (chart, tbl, sel, c) => {
+    const gm = new Map(); let n2 = 0;
+    os.forEach(o => { const gs = uniq(basketItems(o).map(i=>itemGroup(i)||"")).sort(); if(gs.length<2) return; n2++; for(let a=0;a<gs.length;a++) for(let b2=a+1;b2<gs.length;b2++){ const kk = gs[a]+"|"+gs[b2]; gm.set(kk,(gm.get(kk)||0)+1); } });
+    const rows = [...gm.entries()].map(([kk,cnt])=>{ const [a,b2] = kk.split("|"); return {a:GROUPNAME[a]||"Zonder artikelgroep", b:GROUPNAME[b2]||"Zonder artikelgroep", count:cnt}; }).sort((x,y)=>y.count-x.count).slice(0,10);
+    c.setCap("Combinaties van artikelgroepen in dezelfde order. Handig voor de indeling van de webshop en voor gebundelde acties.");
+    hbars(chart, rows.map(r=>({label:r.a + " + " + r.b, value:r.count, extra: bk.multi ? pct(r.count/bk.multi) + " van de meervoudige orders" : null})), {fmt:int, tickFmt:int, measure:"Orders", labelW:260, emptyText:"Geen orders met meerdere artikelgroepen."});
+    table(tbl, [{label:"Groep A", key:"a", align:"l"},{label:"Groep B", key:"b", align:"l"},{label:"Orders", key:"count", fmt:int}], rows, {});
+  });
+}
+
+/* ------------------------------------------------------------------ VERLOOP */
+function renderVerloop(host){
+  host.textContent = "";
+  const b = basics(), pr = basics(prevRange()), pv = prevRange();
+  const ds = discountStats(listLines()), pds = discountStats(listLines(prevRange()));
+  const cur = byItem().filter(r=>r.revWithCost>0), prevMap = {}; byItem(prevRange()).forEach(r=>prevMap[r.key]=r);
+  const psCur = {}; priceStats(salesLines()).forEach(r=>psCur[r.key]=r); const psPrev = {}; priceStats(salesLines(prevRange())).forEach(r=>psPrev[r.key]=r);
+  const eros = cur.map(r => { const p = prevMap[r.key]; if(!p || !p.revWithCost) return null; const ps = psCur[r.key], pp = psPrev[r.key];
+    return {...r, prevMargin: p.marginPct, dMargin: r.marginPct - p.marginPct, prevAvg: pp ? pp.avg : null, avg: ps ? ps.avg : null, dPrice: (ps && pp && pp.avg) ? ps.avg/pp.avg - 1 : null, prevRev: p.revWithCost}; }).filter(Boolean);
+  const k = el("div",{class:"kpis"},host);
+  tile(k, "Marge nu", pct(b.marginPct), "vorige periode (" + fmtMonth(pv[0]) + " t/m " + fmtMonth(pv[1]) + ") " + pct(pr.marginPct), {hero:true, tone: b.marginPct!==null && pr.marginPct!==null ? (b.marginPct < pr.marginPct - 0.03 ? "bad" : b.marginPct > pr.marginPct + 0.03 ? "good" : "") : ""});
+  tile(k, "Korting nu", pct(ds.discountPct), "vorige periode " + pct(pds.discountPct), {tone: ds.discountPct!==null && pds.discountPct!==null && ds.discountPct > pds.discountPct + 0.03 ? "warn" : ""});
+  tile(k, "Artikelen met dalende marge", int(eros.filter(r=>r.dMargin < -0.03).length), "meer dan 3 punten lager dan de vorige periode", {tone: eros.filter(r=>r.dMargin < -0.03).length ? "warn" : "good"});
+  tile(k, "Artikelen met stijgende marge", int(eros.filter(r=>r.dMargin > 0.03).length), "meer dan 3 punten hoger dan de vorige periode");
+  tile(k, "Gemiddelde prijs", eros.length ? signed(median(eros.filter(r=>r.dPrice!==null).map(r=>r.dPrice)) || 0, pct) : "–", "mediane prijsverandering per artikel tegenover de vorige periode");
+
+  const g = el("div",{class:"grid"},host);
+  chartCard(g, {id:"v-marge", title:"Margepercentage per maand", wide:true, segs:[{key:"d", options:[["group","Per artikelgroep"],["channel","Per kanaal"],["kind","Per klanttype"]], def:"group", label:"Uitsplitsing"}]}, (chart, tbl, sel, c) => {
+    const m = monthly(); const idx = {}; m.months.forEach((x,i)=>idx[x]=i);
+    const keyF = sel.d==="channel" ? (l=>l.channel) : sel.d==="kind" ? (l=>l.custKind) : (l=>l.group);
+    const ml = marginLines(); const tot = {}; ml.forEach(l => tot[keyF(l)] = (tot[keyF(l)]||0) + l.amount);
+    const keys = Object.keys(tot).sort((a,b)=>tot[b]-tot[a]).slice(0, MAXCAT);
+    const rev = keys.map(()=>m.months.map(()=>0)), cost = keys.map(()=>m.months.map(()=>0));
+    ml.forEach(l => { const ki = keys.indexOf(keyF(l)), i = idx[l.m]; if(ki<0 || i===undefined) return; rev[ki][i] += l.amount; cost[ki][i] += l.costAmt; });
+    const series = keys.map((kk,ki) => ({name: sel.d==="group" ? (GROUPNAME[kk]||"Zonder artikelgroep") : kk, color: sel.d==="channel" ? channelColor(kk) : C(SLOTS[ki]), values: m.months.map((_,i)=> rev[ki][i] ? (rev[ki][i]-cost[ki][i])/rev[ki][i]*100 : null)}));
+    c.setCap("Brutomarge in procenten per maand, uitgesplitst naar " + {group:"artikelgroep",channel:"kanaal",kind:"klanttype"}[sel.d] + " (grootste zeven). Een dalende lijn bij gelijke prijzen wijst op gestegen inkoopprijzen.");
+    lineChart(chart, m.pts, series, {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%", area:false}); legend(chart, series, "line"); seriesTable(tbl, m.pts, series, v=>num1(v)+"%");
+  });
+
+  chartCard(g, {id:"v-korting", title:"Korting per maand", segs:[{key:"d", options:[["channel","Per kanaal"],["kind","Per klanttype"]], def:"channel", label:"Uitsplitsing"}]}, (chart, tbl, sel, c) => {
+    const m = monthly(); const idx = {}; m.months.forEach((x,i)=>idx[x]=i); const keyF = sel.d==="channel" ? (l=>l.channel) : (l=>l.custKind);
+    const ll = listLines(); const tot = {}; ll.forEach(l => tot[keyF(l)] = (tot[keyF(l)]||0) + l.listAmt);
+    const keys = Object.keys(tot).sort((a,b)=>tot[b]-tot[a]).slice(0, MAXCAT);
+    const la = keys.map(()=>m.months.map(()=>0)), am = keys.map(()=>m.months.map(()=>0));
+    ll.forEach(l => { const ki = keys.indexOf(keyF(l)), i = idx[l.m]; if(ki<0 || i===undefined) return; la[ki][i] += l.listAmt; am[ki][i] += l.amount; });
+    const series = keys.map((kk,ki) => ({name:kk, color: sel.d==="channel" ? channelColor(kk) : C(SLOTS[ki]), values: m.months.map((_,i)=> la[ki][i] ? (1 - am[ki][i]/la[ki][i])*100 : null)}));
+    c.setCap("Korting op de lijstprijs in procenten per maand.");
+    lineChart(chart, m.pts, series, {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%", area:false}); legend(chart, series, "line"); seriesTable(tbl, m.pts, series, v=>num1(v)+"%");
+  });
+
+  chartCard(g, {id:"v-kost", title:"Kostprijs en prijs per maand"}, (chart, tbl, sel, c) => {
+    const m = monthly(); const idx = {}; m.months.forEach((x,i)=>idx[x]=i); const qty = m.months.map(()=>0), amt = m.months.map(()=>0), cst = m.months.map(()=>0);
+    marginLines().forEach(l => { const i = idx[l.m]; if(i===undefined) return; qty[i] += l.qty; amt[i] += l.amount; cst[i] += l.costAmt; });
+    const series = [{name:"Gemiddelde verkoopprijs", color:C("--s1"), values:qty.map((q,i)=> q ? amt[i]/q : null)},{name:"Gemiddelde kostprijs", color:C("--s4"), values:qty.map((q,i)=> q ? cst[i]/q : null)}];
+    c.setCap("Gemiddelde verkoopprijs en kostprijs per verkocht stuk, per maand (regels met kostprijs). Let op: een verschuiving in de artikelmix beweegt beide lijnen ook.");
+    lineChart(chart, m.pts, series, {fmt:eur2, tickFmt:compact, area:false}); legend(chart, series, "line"); seriesTable(tbl, m.pts, series, eur2);
+  });
+
+  const ec = card(g, {id:"v-erosie", title:"Marge-erosie per artikel", wide:true});
+  ec.setCap("Artikelen met omzet en kostprijs in beide periodes: marge en gemiddelde prijs nu tegenover de vorige periode van gelijke lengte (" + fmtMonth(pv[0]) + " t/m " + fmtMonth(pv[1]) + "), gesorteerd op de grootste daling. Klik voor het artikeldetail.");
+  table(el("div",{class:"scroller"},ec.body), [{label:"Artikel", key:"name", align:"l", render:(td,r)=>{ td.textContent = r.name; el("span",{class:"sub",text:itemGroupName(r.key)},td); }},{label:"Omzet nu", key:"revWithCost", fmt:eur, total:"sum"},{label:"Marge vorige", key:"prevMargin", fmt:pct},{label:"Marge nu", key:"marginPct", fmt:pct},{label:"Verschil", key:"dMargin", fmt:v=>signed(v*100, x=>num1(x)+" pt"), render:(td,r)=>{ td.textContent = signed(r.dMargin*100, x=>num1(x)+" pt"); td.style.color = r.dMargin < -0.03 ? C("--bad") : r.dMargin > 0.03 ? C("--good") : ""; }},{label:"Prijs vorige", key:"prevAvg", fmt:v=>v===null?"–":eur2(v)},{label:"Prijs nu", key:"avg", fmt:v=>v===null?"–":eur2(v)},{label:"Prijsverandering", key:"dPrice", fmt:v=>v===null?"–":signed(v,pct)},{label:"Kostprijs", val:r=>itemCost(r.key), fmt:eur2}], eros, {id:"v-erosie", sort:{col:4, dir:"asc"}, totals:true, limit:20, onRow: r => () => openDetail("item", r.key), emptyText:"Geen artikelen met kostprijs in beide periodes."});
+}
+
+/* ------------------------------------------------------------------ details */
+function detailItem(host, code){
+  const it = ITEM[code] || {code, desc:code, groupName:"–"};
+  const st = byItem().find(r=>r.key===code) || {revenue:0, gross:0, qty:0, orders:0, credit:0, creditPct:null, marginPct:null, margin:0, revWithCost:0, cost:0, customers:0, listAmt:0, amtWithList:0, discountPct:null, discount:0};
+  const p = byItem(prevRange()).find(r=>r.key===code);
+  const ps = priceStats(salesLines().filter(l=>l.item===code))[0];
+  const cost = itemCost(code), list = itemList(code);
+  detailHead(host, it.desc, [["Artikelcode", code],["Artikelgroep", it.groupName],["Lijstprijs", list ? eur2(list) : null],["Kostprijs", cost ? eur2(cost) : null],["Marge op lijstprijs", (list && cost) ? pct(1 - cost/list) : null]], it.id ? linkItem(it.id) : null, "Artikelkaart in Exact");
+  const k = el("div",{class:"kpis"},host);
+  tile(k, "Brutomarge " + periodLabel(), cost ? eur(st.margin) : "–", cost ? pct(st.marginPct) + " van " + eur(st.revWithCost) + (p && p.marginPct!==null ? " · vorige periode " + pct(p.marginPct) : "") : "geen kostprijs bekend", {hero:true, tone: !cost ? "warn" : (st.marginPct!==null && st.marginPct < 0 ? "bad" : "")});
+  tile(k, "Gemiddelde prijs", ps && ps.avg!==null ? eur2(ps.avg) : "–", list ? "lijstprijs " + eur2(list) + (st.discountPct!==null ? " · korting " + pct(st.discountPct) : "") : "geen lijstprijs", {tone: st.discountPct > 0.15 ? "warn" : ""});
+  tile(k, "Laagste / hoogste prijs", ps ? eur2(ps.min) + " / " + eur2(ps.max) : "–", ps ? pl(ps.distinct,"verschillende prijs","verschillende prijzen") + " · spreiding " + pct0(ps.spread) : "");
+  tile(k, "Stuks", int(st.qty), pl(st.orders,"order","orders") + " · " + pl(st.customers,"klant","klanten"));
+  tile(k, "Retouren", pct(st.creditPct), eur(st.credit), {tone: st.creditPct > 0.1 ? "warn" : ""});
+  const g = el("div",{class:"grid"},host);
+  chartCard(g, {id:"di-prijs", title:"Prijs, kostprijs en marge per maand", wide:true, segs:[{key:"m", options:[["price","Prijs"],["margin","Marge %"]], def:"price", label:"Maatstaf"}]}, (chart, tbl, sel, c) => {
+    const m = monthly(); const idx = {}; m.months.forEach((x,i)=>idx[x]=i); const qty = m.months.map(()=>0), amt = m.months.map(()=>0);
+    salesLines().filter(l=>l.item===code && l.qty>0).forEach(l => { const i = idx[l.m]; if(i===undefined) return; qty[i] += l.qty; amt[i] += l.amount; });
+    const avg = qty.map((q,i)=> q ? amt[i]/q : null);
+    if(sel.m==="margin"){ const series = [{name:"Marge %", color:C("--s3"), values:avg.map(a => a && cost ? (a-cost)/a*100 : null)}]; c.setCap("Marge in procenten op de gemiddelde maandprijs, tegen de huidige kostprijs van het artikel.");
+      lineChart(chart, m.pts, series, {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%"}); seriesTable(tbl, m.pts, series, v=>num1(v)+"%"); return; }
+    const series = [{name:"Gemiddelde verkoopprijs", color:C("--s1"), values:avg}]; if(list) series.push({name:"Lijstprijs", color:C("--text-muted"), values:m.months.map(()=>list)}); if(cost) series.push({name:"Kostprijs", color:C("--s4"), values:m.months.map(()=>cost)});
+    c.setCap("Gemiddelde gerealiseerde prijs per maand tegenover de lijstprijs en de kostprijs op de artikelkaart (huidige waarden).");
+    lineChart(chart, m.pts, series, {fmt:eur2, tickFmt:compact, area:false}); legend(chart, series, "line"); seriesTable(tbl, m.pts, series, eur2);
+  });
+  chartCard(g, {id:"di-klant", title:"Prijs per klant"}, (chart, tbl, sel, c) => {
+    const rows = groupLines(salesLines().filter(l=>l.item===code && l.cust && l.qty>0), l=>l.cust, acctName).map(r=>({...r, avg: r.qty ? r.gross/r.qty : null})).sort((a,b)=>b.gross-a.gross);
+    c.setCap("Gemiddelde prijs per klant in " + periodLabel() + ". Klik voor het klantdetail.");
+    hbars(chart, rows.slice(0,12).map(r=>({label:r.name, value:r.avg||0, extra: int(r.qty) + " st" + (list && r.avg ? " · " + pct(1 - r.avg/list) + " korting" : ""), onClick:()=>openDetail("customer", r.key)})), {fmt:eur2, tickFmt:compact, measure:"Gem. prijs"});
+    table(tbl, [{label:"Klant", key:"name", align:"l"},{label:"Stuks", key:"qty", fmt:int, total:"sum"},{label:"Omzet", key:"gross", fmt:eur, total:"sum"},{label:"Gem. prijs", key:"avg", fmt:v=>v===null?"–":eur2(v)},{label:"Korting", val:r=>list&&r.avg?1-r.avg/list:null, fmt:v=>v===null?"–":pct(v)},{label:"Marge %", key:"marginPct", fmt:pct}], rows, {totals:true, limit:15, onRow: r => () => openDetail("customer", r.key)});
+  });
+  chartCard(g, {id:"di-kanaal", title:"Prijs en marge per kanaal"}, (chart, tbl, sel, c) => {
+    const rows = groupLines(salesLines().filter(l=>l.item===code && l.qty>0), l=>l.channel).map(r=>({...r, avg: r.qty ? r.gross/r.qty : null})).sort((a,b)=>b.gross-a.gross);
+    c.setCap("Gemiddelde prijs per kanaal; het verschil tussen kanalen is vaak de commissie of de actiedruk.");
+    hbars(chart, rows.map(r=>({label:r.name, value:r.avg||0, color:channelColor(r.key), extra: int(r.qty) + " st · marge " + pct(r.marginPct), onClick:()=>openDetail("channel", r.key)})), {fmt:eur2, tickFmt:compact, measure:"Gem. prijs"});
+    table(tbl, [{label:"Kanaal", key:"name", align:"l"},{label:"Stuks", key:"qty", fmt:int, total:"sum"},{label:"Omzet", key:"gross", fmt:eur, total:"sum"},{label:"Gem. prijs", key:"avg", fmt:v=>v===null?"–":eur2(v)},{label:"Marge %", key:"marginPct", fmt:pct}], rows, {totals:true});
+  });
+  const bc = card(g, {id:"di-samen", title:"Vaak samen besteld met", wide:true});
+  bc.setCap("Artikelen die in dezelfde orders voorkomen, " + periodLabel() + ". Het percentage is het deel van de orders met dit artikel waarin het andere artikel ook zit.");
+  const bk = baskets(); const cs = companions(bk.pairs, code).slice(0,15);
+  table(el("div",{class:"scroller"},bc.body), [{label:"Artikel", val:r=>itemName(r.item), align:"l"},{label:"Samen besteld", key:"count", fmt:int},{label:"Van de orders met dit artikel", key:"conf", fmt:pct0},{label:"Lift", key:"lift", fmt:num1}], cs, {onRow: r => () => openDetail("item", r.item), emptyText:"Dit artikel is in de periode niet samen met andere artikelen besteld."});
+}
+function detailCustomer(host, code){
+  const a = ACCT[code] || {code, name:acctName(code), kind:"B2C"};
+  const st = byCustomer().find(r=>r.key===code) || {revenue:0, gross:0, orders:0, credit:0, creditPct:null, marginPct:null, margin:0, revWithCost:0, listAmt:0, amtWithList:0, discountPct:null, discount:0};
+  const p = byCustomer(prevRange()).find(r=>r.key===code);
+  detailHead(host, a.name, [["Relatiecode", code],["Type", a.kind],["Plaats", a.city||null],["Land", countryName(a.country||HOME)],["Klant sinds", FIRST[code] ? fmtDate(FIRST[code]) : null]], a.id ? linkAccount(a.id) : null, "Relatiekaart in Exact");
+  const k = el("div",{class:"kpis"},host);
+  tile(k, "Brutomarge " + periodLabel(), eur(st.margin), pct(st.marginPct) + " van " + eur(st.revWithCost) + " omzet met kostprijs" + (p && p.marginPct!==null ? " · vorige periode " + pct(p.marginPct) : ""), {hero:true, tone: st.marginPct!==null && st.marginPct < 0.1 ? "warn" : ""});
+  tile(k, "Omzet", eur(st.gross), pl(st.orders,"order","orders") + " · gem. " + (st.orders ? eur2(st.gross/st.orders) : "–"));
+  tile(k, "Korting op lijstprijs", pct(st.discountPct), eur(st.discount) + " op " + eur(st.listAmt) + " lijstwaarde", {tone: st.discountPct > 0.15 ? "warn" : ""});
+  tile(k, "Retouren", pct(st.creditPct), eur(st.credit), {tone: st.creditPct > 0.1 ? "warn" : ""});
+  const g = el("div",{class:"grid"},host);
+  chartCard(g, {id:"dk-maand", title:"Omzet, marge en korting per maand", wide:true, segs:[{key:"m", options:[["abs","Omzet en marge"],["pct","Marge % en korting %"]], def:"abs", label:"Maatstaf"}]}, (chart, tbl, sel, c) => {
+    const m = monthly(); const idx = {}; m.months.forEach((x,i)=>idx[x]=i); const rev = m.months.map(()=>0), rwc = m.months.map(()=>0), cst = m.months.map(()=>0), la = m.months.map(()=>0), al = m.months.map(()=>0);
+    salesLines().filter(l=>l.cust===code).forEach(l => { const i = idx[l.m]; if(i===undefined) return; rev[i] += l.amount; if(l.costAmt!==null){ rwc[i] += l.amount; cst[i] += l.costAmt; } if(l.listAmt!==null && l.qty>0){ la[i] += l.listAmt; al[i] += l.amount; } });
+    if(sel.m==="pct"){ const series = [{name:"Marge %", color:C("--s3"), values:rwc.map((v,i)=> v ? (v-cst[i])/v*100 : null)},{name:"Korting %", color:C("--s4"), values:la.map((v,i)=> v ? (1-al[i]/v)*100 : null)}]; c.setCap("Marge en korting in procenten per maand voor deze klant.");
+      lineChart(chart, m.pts, series, {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%", area:false}); legend(chart, series, "line"); seriesTable(tbl, m.pts, series, v=>num1(v)+"%"); return; }
+    const series = [{name:"Bruto-omzet", color:C("--s1"), values:rev},{name:"Brutomarge", color:C("--s3"), values:rwc.map((v,i)=>v-cst[i])}];
+    c.setCap("Bruto-omzet en brutomarge (op regels met kostprijs) per maand.");
+    gbars(chart, m.pts, series, {}); legend(chart, series, "bar"); seriesTable(tbl, m.pts, series, eur, {total:true});
+  });
+  const ac = card(g, {id:"dk-art", title:"Gekochte artikelen met prijs en marge", wide:true});
+  ac.setCap("Per artikel de gemiddelde prijs die deze klant betaalde tegenover de lijstprijs, en de marge. Klik voor het artikeldetail.");
+  const rows = priceStats(salesLines().filter(l=>l.cust===code)).sort((a_,b_)=>b_.amount-a_.amount);
+  table(el("div",{class:"scroller"},ac.body), [{label:"Artikel", key:"name", align:"l"},{label:"Stuks", key:"qty", fmt:int, total:"sum"},{label:"Omzet", key:"amount", fmt:eur, total:"sum"},{label:"Gem. prijs", key:"avg", fmt:v=>v===null?"–":eur2(v)},{label:"Lijstprijs", key:"list", fmt:v=>v?eur2(v):"–"},{label:"Korting", key:"discountPct", fmt:v=>v===null?"–":pct(v)},{label:"Kostprijs", key:"cost", fmt:v=>v?eur2(v):"–"},{label:"Marge %", key:"marginPct", fmt:v=>v===null?"–":pct(v), render:(td,r)=>{ td.textContent = r.marginPct===null?"–":pct(r.marginPct); if(r.marginPct!==null && r.marginPct<0) td.style.color = C("--bad"); }}], rows, {id:"dk-art", totals:true, limit:20, onRow: r => () => openDetail("item", r.key)});
+}
+function detailChannel(host, ch){
+  const r = byChannel().find(x=>x.key===ch) || {revenue:0, gross:0, orders:0, credit:0, creditPct:null, marginPct:null, margin:0, revWithCost:0, discountPct:null, discount:0, listAmt:0};
+  const p = byChannel(prevRange()).find(x=>x.key===ch);
+  detailHead(host, ch, [["Kanaal", "verkoopkanaal"],["Periode", periodLabel()]], null);
+  const k = el("div",{class:"kpis"},host);
+  tile(k, "Brutomarge", eur(r.margin), pct(r.marginPct) + " van " + eur(r.revWithCost) + (p && p.marginPct!==null ? " · vorige periode " + pct(p.marginPct) : ""), {hero:true});
+  tile(k, "Bruto-omzet", eur(r.gross), pl(r.orders,"order","orders"));
+  tile(k, "Korting op lijstprijs", pct(r.discountPct), eur(r.discount));
+  tile(k, "Retouren", pct(r.creditPct), eur(r.credit), {tone: r.creditPct > 0.05 ? "warn" : ""});
+  const g = el("div",{class:"grid"},host);
+  chartCard(g, {id:"dc-groep", title:"Marge per artikelgroep in dit kanaal"}, (chart, tbl, sel, c) => {
+    const rows = groupLines(linesSel().filter(l=>l.channel===ch && l.item), l=>l.group, kk=>GROUPNAME[kk]||"Zonder artikelgroep").filter(x=>x.revWithCost>0).sort((a,b)=>b.margin-a.margin);
+    c.setCap("Brutomarge per artikelgroep binnen " + ch + ".");
+    hbars(chart, rows.slice(0,12).map(x=>({label:x.name, value:x.margin, extra:pct(x.marginPct), onClick:()=>openDetail("group", x.key)})), {measure:"Brutomarge"});
+    table(tbl, [{label:"Artikelgroep", key:"name", align:"l"},{label:"Omzet", key:"revWithCost", fmt:eur, total:"sum"},{label:"Marge", key:"margin", fmt:eur, total:"sum"},{label:"Marge %", key:"marginPct", fmt:pct},{label:"Korting %", key:"discountPct", fmt:pct}], rows, {totals:true});
+  });
+  chartCard(g, {id:"dc-maand", title:"Marge en korting per maand"}, (chart, tbl, sel, c) => {
+    const m = monthly(); const idx = {}; m.months.forEach((x,i)=>idx[x]=i); const rwc = m.months.map(()=>0), cst = m.months.map(()=>0), la = m.months.map(()=>0), al = m.months.map(()=>0);
+    salesLines().filter(l=>l.channel===ch).forEach(l => { const i = idx[l.m]; if(i===undefined) return; if(l.costAmt!==null){ rwc[i] += l.amount; cst[i] += l.costAmt; } if(l.listAmt!==null && l.qty>0){ la[i] += l.listAmt; al[i] += l.amount; } });
+    const series = [{name:"Marge %", color:channelColor(ch), values:rwc.map((v,i)=> v ? (v-cst[i])/v*100 : null)},{name:"Korting %", color:C("--s4"), values:la.map((v,i)=> v ? (1-al[i]/v)*100 : null)}];
+    c.setCap("Marge en korting in procenten per maand binnen " + ch + ".");
+    lineChart(chart, m.pts, series, {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%", area:false}); legend(chart, series, "line"); seriesTable(tbl, m.pts, series, v=>num1(v)+"%");
+  });
+  const tc = card(g, {id:"dc-art", title:"Artikelen in dit kanaal", wide:true});
+  tc.setCap("Op brutomarge; klik voor het artikeldetail.");
+  const rows = groupLines(linesSel().filter(l=>l.channel===ch && l.item), l=>l.item, itemName).filter(x=>x.gross>0).sort((a,b)=>b.margin-a.margin);
+  table(el("div",{class:"scroller"},tc.body), [{label:"Artikel", key:"name", align:"l"},{label:"Stuks", key:"qty", fmt:int, total:"sum"},{label:"Omzet", key:"gross", fmt:eur, total:"sum"},{label:"Gem. prijs", val:x=>x.qty?x.gross/x.qty:null, fmt:v=>v===null?"–":eur2(v)},{label:"Korting %", key:"discountPct", fmt:pct},{label:"Marge", key:"margin", fmt:eur, total:"sum"},{label:"Marge %", key:"marginPct", fmt:pct}], rows, {id:"dc-art", totals:true, limit:20, onRow: x => () => openDetail("item", x.key)});
+}
+function detailGroup(host, gcode){
+  const name = GROUPNAME[gcode] || "Zonder artikelgroep";
+  const r = byGroup().find(x=>x.key===gcode) || {revenue:0, gross:0, orders:0, credit:0, creditPct:null, marginPct:null, margin:0, revWithCost:0, discountPct:null, discount:0};
+  const p = byGroup(prevRange()).find(x=>x.key===gcode);
+  detailHead(host, name, [["Artikelgroep", gcode || "–"],["Artikelen", int(DATA.items.filter(i=>(i.group||"")===gcode).length)],["Periode", periodLabel()]], null);
+  const k = el("div",{class:"kpis"},host);
+  tile(k, "Brutomarge", eur(r.margin), pct(r.marginPct) + " van " + eur(r.revWithCost) + (p && p.marginPct!==null ? " · vorige periode " + pct(p.marginPct) : ""), {hero:true});
+  tile(k, "Bruto-omzet", eur(r.gross), pl(r.orders,"order","orders") + " · " + int(r.qty) + " stuks");
+  tile(k, "Korting op lijstprijs", pct(r.discountPct), eur(r.discount));
+  tile(k, "Retouren", pct(r.creditPct), eur(r.credit), {tone: r.creditPct > 0.05 ? "warn" : ""});
+  const g = el("div",{class:"grid"},host);
+  chartCard(g, {id:"dg-kanaal", title:"Marge per kanaal in deze groep"}, (chart, tbl, sel, c) => {
+    const rows = groupLines(linesSel().filter(l=>l.group===gcode && l.item), l=>l.channel).filter(x=>x.revWithCost>0).sort((a,b)=>b.margin-a.margin);
+    c.setCap("Brutomarge per kanaal binnen " + name + ".");
+    hbars(chart, rows.map(x=>({label:x.name, value:x.margin, color:channelColor(x.key), extra:pct(x.marginPct), onClick:()=>openDetail("channel", x.key)})), {measure:"Brutomarge"});
+    table(tbl, [{label:"Kanaal", key:"name", align:"l"},{label:"Omzet", key:"revWithCost", fmt:eur, total:"sum"},{label:"Marge", key:"margin", fmt:eur, total:"sum"},{label:"Marge %", key:"marginPct", fmt:pct},{label:"Korting %", key:"discountPct", fmt:pct}], rows, {totals:true});
+  });
+  chartCard(g, {id:"dg-maand", title:"Marge per maand"}, (chart, tbl, sel, c) => {
+    const m = monthly(); const idx = {}; m.months.forEach((x,i)=>idx[x]=i); const rwc = m.months.map(()=>0), cst = m.months.map(()=>0);
+    salesLines().filter(l=>l.group===gcode && l.costAmt!==null).forEach(l => { const i = idx[l.m]; if(i===undefined) return; rwc[i] += l.amount; cst[i] += l.costAmt; });
+    const series = [{name:"Marge %", color:C("--s3"), values:rwc.map((v,i)=> v ? (v-cst[i])/v*100 : null)}];
+    c.setCap("Brutomarge in procenten per maand binnen " + name + ".");
+    lineChart(chart, m.pts, series, {fmt:v=>num1(v)+"%", tickFmt:v=>num(v)+"%"}); seriesTable(tbl, m.pts, [{name:"Marge %", values:series[0].values}], v=>num1(v)+"%");
+  });
+  const tc = card(g, {id:"dg-art", title:"Artikelen in deze groep", wide:true});
+  tc.setCap("Op brutomarge; klik voor het artikeldetail.");
+  const rows = groupLines(linesSel().filter(l=>l.group===gcode && l.item), l=>l.item, itemName).filter(x=>x.gross>0).sort((a,b)=>b.margin-a.margin);
+  table(el("div",{class:"scroller"},tc.body), [{label:"Artikel", key:"name", align:"l"},{label:"Stuks", key:"qty", fmt:int, total:"sum"},{label:"Omzet", key:"gross", fmt:eur, total:"sum"},{label:"Gem. prijs", val:x=>x.qty?x.gross/x.qty:null, fmt:v=>v===null?"–":eur2(v)},{label:"Lijstprijs", val:x=>itemList(x.key)||null, fmt:v=>v?eur2(v):"–"},{label:"Kostprijs", val:x=>itemCost(x.key)||null, fmt:v=>v?eur2(v):"–"},{label:"Marge", key:"margin", fmt:eur, total:"sum"},{label:"Marge %", key:"marginPct", fmt:pct}], rows, {id:"dg-art", totals:true, limit:25, onRow: x => () => openDetail("item", x.key)});
+}
+const detailTypes = {item: detailItem, customer: detailCustomer, channel: detailChannel, group: detailGroup};
+const TABS = [{key:"marge", label:"Marge", render:renderMarge},{key:"prijzen", label:"Prijzen & korting", render:renderPrijzen},{key:"mandjes", label:"Mandjes", render:renderMandjes},{key:"verloop", label:"Verloop", render:renderVerloop}];
+
+/* ===================================================================== chrome: filters, tabs, signalen, zoeken, thema (gedeeld)
+   Elke cockpit levert: TABS = [{key,label,render(host)}], signals() → [{tone,text:[..],tab}],
+   detailTypes = {type: renderFn(host,key)} en optioneel extraSearch(). */
+function renderSignals(){
+  const host = document.getElementById("signals"); host.textContent = "";
+  signals().forEach(s => {
+    const chip = el("button",{type:"button",class:"chip "+s.tone},host);
+    el("span",{class:"dot"},chip);
+    const t = el("span",null,chip);
+    s.text.forEach(part => { if(Array.isArray(part)) el("b",{text:part[1]},t); else t.appendChild(document.createTextNode(part)); });
+    if(s.tab){ el("span",{class:"arrow",text:"→"},chip); chip.addEventListener("click",()=>{ closeDetail(); setTab(s.tab); }); } else chip.style.cursor = "default";
+  });
+}
+function setTab(tab){
+  state.tab = tab;
+  document.querySelectorAll("#tabbar [role=tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab===tab)));
+  TABS.forEach(t => document.getElementById("tab-"+t.key).classList.toggle("hidden", t.key!==tab));
+  renderTab();
+  try{ localStorage.setItem(STORAGE_KEY+":tab", tab); }catch(e){}
+}
+function renderTab(){
+  const t = TABS.find(x=>x.key===state.tab) || TABS[0];
+  t.render(document.getElementById("tab-"+t.key));
+  flushDraws();
+}
+function renderAll(){
+  renderSignals(); renderTab();
+  if(state.detail) renderDetail();
+  document.getElementById("subtitle").textContent = DATA.meta.divisionName + (DIV ? " (administratie " + DIV + ")" : "") + " · " + periodLabel() + (state.channel ? " · " + state.channel : "") + (state.group ? " · " + (GROUPNAME[state.group]||state.group) : "") + (state.kind ? " · " + state.kind : "") + " · stand " + fmtDate(SNAP);
+}
+function openDetail(type, key){
+  if(!key && key!==0) return;
+  state.detail = {type, key};
+  document.getElementById("viewTabs").classList.add("hidden");
+  document.getElementById("viewDetail").classList.remove("hidden");
+  document.getElementById("backbtn").classList.remove("hidden");
+  renderDetail(); scrollTo({top:0, behavior:"smooth"});
+}
+function closeDetail(){
+  state.detail = null; document.getElementById("fSearch").value = "";
+  document.getElementById("viewDetail").classList.add("hidden");
+  document.getElementById("viewTabs").classList.remove("hidden");
+  document.getElementById("backbtn").classList.add("hidden");
+}
+function renderDetail(){
+  const host = document.getElementById("viewDetail"); host.textContent = "";
+  if(!state.detail) return;
+  const fn = detailTypes[state.detail.type]; if(fn) fn(host, state.detail.key);
+  flushDraws();
+}
+function detailHead(host, title, meta, link, linkText){
+  const c = el("section",{class:"card"},host);
+  const h = el("div",{class:"detailhead"},c); const l = el("div",null,h);
+  el("h2",{text:title},l);
+  const facts = el("div",{class:"facts"},l);
+  meta.forEach(([k,v]) => { if(v===null||v===undefined||v==="") return; const s = el("span",null,facts); s.appendChild(document.createTextNode(k + " ")); el("b",{text:String(v)},s); });
+  if(link) exactLink(h, link, linkText);
+  return c;
+}
+function fillMonthSelect(sel, value){ sel.textContent = ""; ALL_MONTHS.forEach(k => { const o = el("option",{value:k,text:fmtMonthLong(k)},sel); if(k===value) o.selected = true; }); }
+function applyPreset(key){
+  state.preset = key; const p = PRESETS.find(x=>x.key===key);
+  if(p && p.range){ const [a,b] = p.range(); state.from = a < ALL_MONTHS[0] ? ALL_MONTHS[0] : a; state.to = b > ALL_MONTHS[ALL_MONTHS.length-1] ? ALL_MONTHS[ALL_MONTHS.length-1] : b; }
+  fillMonthSelect(document.getElementById("fFrom"), state.from); fillMonthSelect(document.getElementById("fTo"), state.to);
+}
+function initChrome(){
+  if(DATA.meta.title){ document.getElementById("pagetitle").textContent = DATA.meta.title; document.title = DATA.meta.title; }
+  const bar = document.getElementById("tabbar"); bar.textContent = "";
+  const panels = document.getElementById("tabpanels"); panels.textContent = "";
+  TABS.forEach((t,i) => { el("button",{type:"button",role:"tab","data-tab":t.key,"aria-selected":String(i===0),text:t.label},bar); el("div",{id:"tab-"+t.key,role:"tabpanel",class:i?"hidden":""},panels); });
+  state.tab = TABS[0].key;
+
+  const fp = document.getElementById("fPreset");
+  PRESETS.forEach(p => { if(p.key==="prev" && !DATA.meta.years.includes(DATA.meta.currentYear-1)) return; const o = el("option",{value:p.key,text:p.label},fp); if(p.key===state.preset) o.selected = true; });
+  applyPreset(state.preset);
+  fp.addEventListener("change",()=>{ applyPreset(fp.value); renderAll(); });
+  const ff = document.getElementById("fFrom"), ft = document.getElementById("fTo");
+  const custom = () => { state.preset = "custom"; fp.value = "custom"; if(ff.value > ft.value){ if(document.activeElement===ff) ft.value = ff.value; else ff.value = ft.value; } state.from = ff.value; state.to = ft.value; renderAll(); };
+  ff.addEventListener("change", custom); ft.addEventListener("change", custom);
+
+  const fc = document.getElementById("fChannel"); el("option",{value:"",text:"Alle kanalen"},fc);
+  CHANNELS.forEach(c => el("option",{value:c,text:c},fc)); if(CHANNELS.length<=1) fc.disabled = true;
+  fc.addEventListener("change",()=>{ state.channel = fc.value; renderAll(); });
+  const fg = document.getElementById("fGroup"); el("option",{value:"",text:"Alle artikelgroepen"},fg);
+  DATA.groups.forEach(g => el("option",{value:g.code,text:g.name},fg)); if(DATA.groups.length<=1) fg.disabled = true;
+  fg.addEventListener("change",()=>{ state.group = fg.value; renderAll(); });
+  const fk = document.getElementById("fKind"); fk.addEventListener("change",()=>{ state.kind = fk.value; renderAll(); });
+
+  const dl = document.getElementById("searchlist"); dl.textContent = "";
+  const entries = [];
+  DATA.items.forEach(i => entries.push({label:i.code + " · " + i.desc, type:"item", key:i.code, alt:[i.code.toLowerCase(), i.desc.toLowerCase()]}));
+  const custCodes = new Set(INVOICES.map(i=>i.cust).filter(Boolean));
+  custCodes.forEach(code => { const n = acctName(code); entries.push({label:n + " · klant", type:"customer", key:code, alt:[n.toLowerCase(), String(code)]}); });
+  CHANNELS.forEach(c => entries.push({label:c + " · kanaal", type:"channel", key:c, alt:[c.toLowerCase()]}));
+  entries.sort((a,b)=>a.label.localeCompare(b.label,"nl")).forEach(e => el("option",{value:e.label},dl));
+  const fs = document.getElementById("fSearch");
+  fs.addEventListener("change",()=>{ const q = fs.value.trim().toLowerCase(); if(!q){ closeDetail(); return; }
+    const hit = entries.find(e => e.label.toLowerCase()===q) || entries.find(e => e.alt.some(a=>a===q)) || entries.find(e => e.alt.some(a=>a.includes(q)));
+    if(hit && detailTypes[hit.type]) openDetail(hit.type, hit.key); });
+  document.getElementById("backbtn").addEventListener("click", closeDetail);
+  document.querySelectorAll("#tabbar [role=tab]").forEach(b => b.addEventListener("click",()=>setTab(b.dataset.tab)));
+  try{ const t = localStorage.getItem(STORAGE_KEY+":tab"); if(t && TABS.some(x=>x.key===t)) state.tab = t; }catch(e){}
+  if(location.hash){ const h = location.hash.slice(1); if(TABS.some(x=>x.key===h)) state.tab = h; }
+
+  const tb = document.getElementById("themebtn");
+  const current = () => document.documentElement.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const label = () => { tb.textContent = current()==="dark" ? "Licht" : "Donker"; };
+  tb.addEventListener("click",()=>{ document.documentElement.setAttribute("data-theme", current()==="dark" ? "light" : "dark"); label(); renderAll(); });
+  label(); new MutationObserver(()=>label()).observe(document.documentElement, {attributes:true, attributeFilter:["data-theme"]});
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", ()=>{ label(); renderAll(); });
+  let rt = null, lastW = innerWidth;
+  addEventListener("resize", ()=>{ if(Math.abs(innerWidth-lastW) < 40) return; clearTimeout(rt); rt = setTimeout(()=>{ lastW = innerWidth; renderAll(); }, 200); });
+
+  const fn = document.getElementById("footerNote"); fn.textContent = "";
+  el("div",{class:"maker",text:(MAKER ? "Gemaakt door " + MAKER + " · " : "") + DATA.meta.divisionName + " · momentopname van " + fmtDate(SNAP) + " · bron: " + DATA.meta.source},fn);
+  const NF = DATA.meta.notFetched || [];
+  if(NF.length){
+    const nb = document.getElementById("notfetched"); nb.textContent = "";
+    const n = el("div",{class:"note"},nb); el("b",{text:"Niet opgehaald. "},n);
+    n.appendChild(document.createTextNode(NF.join(", ") + ". Onderdelen die hierop leunen blijven leeg of onvolledig; dat is iets anders dan nul."));
+    el("div",{text:"Niet opgehaald: " + NF.join(", ") + "."},fn);
+  }
+  if(NOTES.scope) el("div",{text:NOTES.scope},fn);
+  if(NOTES.demo) el("div",{text:NOTES.demo},fn);
+  const rules = (DATA.meta.channelRules||[]).map(r => (r.field==="*" ? "anders" : r.field + " ~ " + r.match) + " → " + r.channel).join(" · ");
+  if(rules) el("div",{text:"Kanaalherkenning per factuur, eerste regel die past wint: " + rules + "."},fn);
+  const c = DATA.controls;
+  if(c) el("div",{text:"Controletotalen bij het bouwen: " + int(c.lines.count) + " omzetregels voor " + eur2(c.lines.amount) + " (" + Object.entries(c.revenueByYear).map(([y,v])=>y+": "+eur2(v)).join(", ") + ") · " + int(c.invoices.count) + " facturen waarvan " + int(c.invoices.creditNotes) + " creditnota's · " + int(c.accounts.count) + " relaties (" + int(c.accounts.b2b) + " B2B, " + int(c.accounts.b2c) + " B2C) · " + int(c.items.count) + " artikelen, " + int(c.items.withCost) + " met kostprijs, " + int(c.items.withListPrice) + " met lijstprijs."},fn);
+  el("div",{text:"Dit is een momentopname. Verversen: laat de gegevens opnieuw ophalen en de pagina opnieuw bouwen."},fn);
+}
+initChrome(); setTab(state.tab); renderSignals(); renderAll();
+
+</script>

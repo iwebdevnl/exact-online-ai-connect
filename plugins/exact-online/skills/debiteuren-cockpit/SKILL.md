@@ -9,7 +9,7 @@ description: >
   'debiteurenbeheer', 'debiteuren cockpit', 'wie moet nog betalen', 'openstaande facturen
   opvolgen', 'betalingsherinnering', 'aanmaning', 'achterstallige facturen', 'ouderdomsanalyse',
   'wanbetalers', 'betaalgedrag', 'DSO'. Alleen lezen en voorbereiden. Ontvangen betalingen aan
-  facturen koppelen hoort bij afletteren; een kasprognose bij liquiditeitsprognose.
+  facturen koppelen doe je in Exact zelf; een kasprognose bij liquiditeitsprognose.
 ---
 
 # Debiteurenbeheer Cockpit

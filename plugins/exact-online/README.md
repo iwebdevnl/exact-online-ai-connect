@@ -44,22 +44,25 @@ All skill content is in Dutch, matching the accounting vocabulary of Exact Onlin
 
 | Skill | Loads for |
 |---|---|
-| `afletteren` | Matching open items: receivables, payables, suspense accounts, PSP payouts |
-| `boekingsvoorstellen` | Reviewing and booking open purchase proposals (Scan & Herken, Peppol/UBL) |
-| `btw-aangifte-assistent` | Checking or preparing a VAT return, ICP |
-| `creditcard-aflettering` | Processing a credit card or PSP statement end to end |
+| `management-cockpit` | Steering information: P&L, margin, customers, balance sheet, budget; in chat or as a dashboard |
 | `debiteuren-cockpit` | Chasing receivables: work list, payment behaviour, DSO, reminder drafts; in chat or as a dashboard |
 | `liquiditeitsprognose` | Interactive cash flow and liquidity dashboard with scenarios |
 | `maandafsluiting` | Month or quarter close checklist, optional close dashboard |
-| `management-cockpit` | Steering information: P&L, margin, customers, balance sheet, budget; in chat or as a dashboard |
+| `btw-aangifte` | Checking or preparing a VAT return, ICP; in chat or as a dashboard |
+| `handelscockpit` | Wholesale and trade: sales, margin, orders, stock, purchasing |
+| `intercompany-cockpit` | Reconciling intercompany balances and invoices across administrations |
+| `ecommerce-cockpit` | Webshop sales by channel, returns and customers |
+| `prijs-marge-cockpit` | Prices, discounts and margin per item and customer |
+| `creditcard-aflettering` | Processing a credit card or PSP statement end to end (writes after confirmation) |
+| `mollie-afletteren` | Booking and matching Mollie settlements (writes after confirmation; needs the Mollie connector) |
 
 ## Requirements
 
 - An Exact Online AI Connect subscription. Trial and Analytics plans include the analysis tools
   (`analyze_data`); the Essentials plan does not, and the skills say so where it matters.
-- `liquiditeitsprognose` and the dashboards of `management-cockpit`, `debiteuren-cockpit` and
-  `maandafsluiting` run bundled Python scripts, so they need `python3` (no extra packages).
-  Everything else works without it.
+- The nine dashboard skills run bundled Python scripts, so they need `python3` (no extra
+  packages); `intercompany-cockpit` also uses `node` for its check. The chat answers and the two
+  write skills work without it.
 
 ## Support
 

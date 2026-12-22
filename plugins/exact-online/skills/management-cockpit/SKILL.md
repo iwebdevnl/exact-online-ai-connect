@@ -124,8 +124,8 @@ De volledige uitleg staat in `references/rekenmodel.md`.
 - De analyse kan tot 24 uur achterlopen op Exact.
 - Eén administratie per momentopname. Een consolidatie over meerdere bv's maakt deze skill niet.
 - Een formele jaarrekening maakt deze skill niet; gebruik daarvoor het rapport in Exact of de accountant.
-- Het verschil tussen open posten en het grootboeksaldo is meestal ontvangen geld zonder factuur; zie de
-  skill afletteren.
+- Het verschil tussen open posten en het grootboeksaldo is meestal ontvangen geld zonder factuur; letter
+  dat eerst af in Exact.
 
 ## Bestanden
 

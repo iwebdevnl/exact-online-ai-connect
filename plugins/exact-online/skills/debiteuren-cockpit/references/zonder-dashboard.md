@@ -157,8 +157,8 @@ status 20, 30 en 40. Klopt dat niet, dan mis je een pagina of een status.
 **Ontvangen geld zonder factuur.** Een regel met `InvoiceNumber = 0` en een negatief `Amount` is een
 ontvangst die nog niet aan een factuur is gekoppeld. Die staat niet in Cashflow/Receivables.
 Meld zulke regels apart ("ontvangen, nog niet afgeletterd") in plaats van de klant een
-herinnering te sturen voor een factuur die mogelijk al betaald is, en verwijs voor het koppelen
-naar de skill afletteren. Filter er gericht op met `filters: { "InvoiceNumber": 0 }`.
+herinnering te sturen voor een factuur die mogelijk al betaald is. Koppelen gebeurt in Exact
+(Afletteren). Filter er gericht op met `filters: { "InvoiceNumber": 0 }`.
 Een **positief** bedrag zonder factuurnummer is juist een vordering, meestal een gestorneerde incasso: de
 oorspronkelijke factuur kan als betaald staan. Zoek de reden uit en spreek een nieuwe betaling af.
 

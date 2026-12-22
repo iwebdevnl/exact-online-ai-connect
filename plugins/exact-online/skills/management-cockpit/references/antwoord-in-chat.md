@@ -188,7 +188,7 @@ een administratie gebruikt ligt niet vast: haal ze op via `Financial/Journals` (
 
 | Dagboek (Journals.Type) | Amount | Betekenis | Actie |
 |---|---|---|---|
-| Bankdagboek (Type 12), `InvoiceNumber` 0 | negatief | Tegoed, ontvangen betaling nog niet afgeletterd | Afletteren (skill afletteren) |
+| Bankdagboek (Type 12), `InvoiceNumber` 0 | negatief | Tegoed, ontvangen betaling nog niet afgeletterd | Afletteren in Exact |
 | Verkoopboek (Type 20) | positief | Vordering, openstaande verkoopfactuur | Opvolgen |
 | Verkoopboek (Type 20) | negatief | Tegoed, openstaande creditnota | Uitbetalen of verrekenen |
 
